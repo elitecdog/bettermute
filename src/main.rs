@@ -276,8 +276,12 @@ unsafe fn run() {
         .collect();
     keep.sort_by_key(|s| s.to_ascii_lowercase());
     let mut draft_keep = keep.clone();
+    let saved_exception = lines
+        .clone()
+        .find_map(|s| s.strip_prefix(":except:"))
+        .filter(|s| !s.is_empty());
     let mut names: Vec<String> = lines
-        .filter(|s| !s.is_empty() && !s.starts_with(":keep:"))
+        .filter(|s| !s.is_empty() && !s.starts_with(":keep:") && !s.starts_with(":except:"))
         .map(String::from)
         .collect();
     names.sort_by_key(|s| s.to_ascii_lowercase());
@@ -358,6 +362,11 @@ unsafe fn run() {
     };
     let render = |picked: &[String], catalog: &apps::Catalog, exclusions: &[String]| {
         let apps = &catalog.names;
+        let default = if ui::except(h) {
+            catalog.default_exception(picked)
+        } else {
+            None
+        };
         let top = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
         ShowWindow(list, if apps.is_empty() { SW_HIDE } else { SW_SHOW });
         InvalidateRect(h, null(), 0);
@@ -377,7 +386,7 @@ unsafe fn run() {
             if auto {
                 SendMessageW(list, LB_SETITEMDATA, i, if manual { 2 } else { 1 });
             }
-            if !protected && (manual || auto) {
+            if !protected && (manual || auto || default == Some(s.as_str())) {
                 SendMessageW(list, LB_SETSEL, 1, i as _);
             }
         }
@@ -385,6 +394,9 @@ unsafe fn run() {
     };
     let mut categories = [Vec::new(), Vec::new()];
     categories[except as usize] = names.clone();
+    if !except {
+        categories[1].extend(saved_exception.map(String::from));
+    }
     if !startup {
         ShowWindow(h, SW_SHOW);
         if GetActiveWindow() != h {
@@ -464,7 +476,8 @@ unsafe fn run() {
         let current = ui::except(h) as usize;
         let sync_list =
             matches!(action, 1 | 2 | 11 | 13 | 14) || (action == 3 && IsWindowVisible(h) != 0);
-        if sync_list {
+        // A suggested Discord row follows the open windows until clicked or saved.
+        if sync_list && (current == 0 || !categories[1].is_empty() || action == 2) {
             catalog.update(
                 &mut categories[current],
                 selected(&catalog.names),
@@ -530,6 +543,9 @@ unsafe fn run() {
                 let idx = SendMessageW(list, LB_GETCARETINDEX, 0, 0);
                 SendMessageW(list, LB_SETSEL, 0, -1);
                 SendMessageW(list, LB_SETSEL, 1, idx);
+                if let Some(name) = catalog.names.get(idx as usize) {
+                    categories[1] = vec![name.clone()];
+                }
             }
 
             1 => {
@@ -572,6 +588,11 @@ unsafe fn run() {
                 games = ui::game_mode(h);
                 keep = draft_keep.clone();
                 let mut records = names.clone();
+                if !except {
+                    if let Some(app) = categories[1].first() {
+                        records.push(format!(":except:{app}"));
+                    }
+                }
                 records.extend(keep.iter().map(|k| format!(":keep:{k}")));
                 let data = format!(
                     "{}\n{}\n{}",

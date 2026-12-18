@@ -83,6 +83,20 @@ impl Catalog {
         prior.extend(visible);
         prior.sort_by_key(|n| n.to_ascii_lowercase());
     }
+    pub fn default_exception(&self, picked: &[String]) -> Option<&str> {
+        if !picked.is_empty() {
+            return None;
+        }
+        ["Discord.exe", "DiscordPTB.exe", "DiscordCanary.exe"]
+            .into_iter()
+            .find_map(|client| {
+                self.names
+                    .iter()
+                    .find(|name| name.eq_ignore_ascii_case(client))
+            })
+            .map(String::as_str)
+    }
+
     pub fn game(&self, name: &str) -> bool {
         self.games.contains(&name.to_ascii_lowercase())
     }
@@ -114,6 +128,17 @@ pub fn same_names(a: &[String], b: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn discord_default_requires_an_open_client_and_no_prior_choice() {
+        let mut apps = Catalog::default();
+        apps.add("DiscordHelper.exe".into(), false);
+        assert_eq!(apps.default_exception(&[]), None);
+        apps.add("DiscordCanary.exe".into(), false);
+        assert_eq!(apps.default_exception(&[]), Some("DiscordCanary.exe"));
+        apps.add("discord.EXE".into(), false);
+        assert_eq!(apps.default_exception(&[]), Some("discord.EXE"));
+        assert_eq!(apps.default_exception(&["Brave.exe".into()]), None);
+    }
     #[test]
     fn casing_does_not_make_saved_choices_dirty() {
         assert!(same_names(&["Chrome.exe".into()], &["chrome.exe".into()]));
