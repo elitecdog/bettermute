@@ -1,6 +1,8 @@
 [package]
 name = "better-mute"
-version = "1.0.0"
+version = "1.1.0"
+license = "MIT"
+repository = "https://github.com/elitecdog/bettermute"
 default-run = "better-mute"
 edition = "2021"
 
