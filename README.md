@@ -1,6 +1,14 @@
 # Better Mute
 
-Windows x64 prototype. Build from the physical project folder with stable Rust using
+[Download installer.exe](https://github.com/elitecdog/bettermute-releases/releases/latest/download/installer.exe) for Windows x64. Run it online to install or update. Setup uses Windows PowerShell, installs in %LOCALAPPDATA%\BetterMute, and creates Start menu and Startup shortcuts. If prompted, use Exit Better Mute before retrying. Existing development installs must remove their old Startup shortcut first. Settings are preserved.
+
+To uninstall, exit Better Mute and remove Better Mute.lnk from shell:startup and shell:programs, then remove Better Mute.exe from %LOCALAPPDATA%\BetterMute. Keep settings.txt to retain preferences.
+
+## Development
+
+For each stable vX.Y.Z release, upload target/release/installer.exe, target/release/better-mute.exe renamed BetterMute.exe, and ASCII version.txt containing X.Y.Z followed by one space and the SHA-256 hex digest of BetterMute.exe. Publish together to elitecdog/bettermute-releases as latest. Verify with `cargo test --release --bin installer public_download -- --ignored`.
+
+Windows x64. Build from the physical project folder with stable Rust using
 `cargo build --release`. Run `cargo test --release` for selection tests.
 
 1. Open the apps you want to manage. Better Mute refreshes when it gains focus. Click Refresh to rescan at any time.
@@ -17,7 +25,7 @@ Click the shortcut to record a combination. Esc cancels recording. A speaker pre
 
 ## Windows sign-in
 
-After building, close the installed copy and run .\Install-Startup.ps1 from PowerShell to install or update app\Better Mute.exe and its per-user Startup shortcut. Keep that folder available at sign-in. Disable Better Mute in Windows Settings > Apps > Startup to opt out.
+For development builds only, close the installed copy and run .\Install-Startup.ps1 from PowerShell to install or update app\Better Mute.exe and its per-user Startup shortcut. Keep that folder available at sign-in. Disable Better Mute in Windows Settings > Apps > Startup to opt out.
 
 The shortcut uses --startup to start in the tray. Sign-in never opens the settings window. If Explorer is still starting, Better Mute retries adding its icon. Open the app manually to configure missing selections or resolve a shortcut conflict. Opening the installed executable again brings up the running window. Settings are saved on Save settings, including targets that currently have no playback session. Each sign-in starts with no mute applied until you press the shortcut.
 
