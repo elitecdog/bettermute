@@ -349,7 +349,7 @@ unsafe fn run() {
                 list,
                 LB_ADDSTRING,
                 0,
-                wide(apps::display_name(s)).as_ptr() as _,
+                wide(&apps::display_name(s)).as_ptr() as _,
             );
             let manual = picked.iter().any(|p| p.eq_ignore_ascii_case(s));
             let protected =

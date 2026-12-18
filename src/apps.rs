@@ -12,10 +12,16 @@ fn task_window(style: u32, owned: bool, cloaked: u32) -> bool {
         && style & WS_EX_TOOLWINDOW == 0
         && (style & WS_EX_APPWINDOW != 0 || (!owned && style & WS_EX_NOACTIVATE == 0))
 }
-pub fn display_name(name: &str) -> &str {
-    match name.rsplit_once('.') {
-        Some((stem, ext)) if ext.eq_ignore_ascii_case("exe") => stem,
-        _ => name,
+pub fn display_name(name: &str) -> String {
+    // Only the label is shortened. Rules use the full executable name.
+    let stem = name
+        .split('.')
+        .find(|part| !part.is_empty())
+        .unwrap_or(name);
+    let mut chars = stem.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
     }
 }
 
@@ -114,9 +120,17 @@ mod tests {
     }
     #[test]
     fn labels() {
-        assert_eq!(display_name("WhatsApp.Root.EXE"), "WhatsApp.Root");
-        assert_eq!(display_name("brave.exe"), "brave");
-        assert_eq!(display_name("test.exe.config"), "test.exe.config");
+        assert_eq!(display_name("WhatsApp.Root.EXE"), "WhatsApp");
+        assert_eq!(display_name("WhatsApp.Root"), "WhatsApp");
+        assert_eq!(display_name("Discord"), "Discord");
+        assert_eq!(display_name("brave.exe"), "Brave");
+        assert_eq!(display_name("test.exe.config"), "Test");
+    }
+    #[test]
+    fn label_capitalization() {
+        assert_eq!(display_name("chrome.exe"), "Chrome");
+        assert_eq!(display_name("ChatGPT.exe"), "ChatGPT");
+        assert_eq!(display_name("écran.helper.exe"), "Écran");
     }
     #[test]
     fn hidden_choices() {

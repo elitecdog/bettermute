@@ -9,7 +9,7 @@ Windows x64 prototype. Build from the physical project folder with stable Rust u
 4. Choose Exit Better Mute at the bottom right and confirm Yes to restore audio and quit. If the process is killed, check Windows Volume Mixer for lingering mutes.
 
 The app stores settings in %LOCALAPPDATA%\BetterMute\settings.txt. It targets executable names across active playback devices, including multiple instances. Protecting a browser protects all its tabs. Use the Discord desktop app for separate control.
-Both modes list open application windows, including minimized taskbar windows. Background-only processes and saved rules do not create rows. Hidden choices remain saved and still apply to audio sessions. The list hides the .exe suffix.
+Both modes list open application windows, including minimized taskbar windows. Background-only processes and saved rules do not create rows. Hidden choices remain saved and still apply to audio sessions. Both lists capitalize the first letter and hide all dotted suffixes, so WhatsApp.Root.exe appears as WhatsApp. Rules still use the full executable name.
 
 Only identifiable sessions present at toggle time are affected. New sessions require a restore and another toggle. Protected or inaccessible sessions may be skipped. System sounds are included in exception mode. Already-muted sessions are left alone. Microphones are never targeted.
 
