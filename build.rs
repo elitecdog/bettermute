@@ -18,22 +18,30 @@ fn artwork() -> Vec<u8> {
     );
     pixels
 }
-fn icon(n: usize, pixels: &[u8]) -> Vec<u8> {
+fn icon(n: usize, pixels: &[u8], header: bool) -> Vec<u8> {
     let mut v = vec![];
     for x in [40, n, n * 2, 0x200001, 0, n * n * 4, 0, 0, 0, 0] {
         int(&mut v, x)
     }
-    // Sample just the main tile, retaining its original padding and offset.
-    // Windows DIBs store rows bottom-up. Only the ivory corners are transparent.
+    // The header uses a closer viewport on the same N01 proof.
+    let (left, top, width, height) = if header {
+        (222, 148, 756, 756)
+    } else {
+        (153, 55, 946, 950)
+    };
     for y in (0..n).rev() {
         for x in 0..n {
             let mut sum = [0usize; 3];
             let mut count = 0;
-            for sy in y * 950 / n..(y + 1) * 950 / n {
-                for sx in x * 946 / n..(x + 1) * 946 / n {
-                    let start = ((55 + sy) * 1254 + 153 + sx) * 3;
+            for sy in y * height / n..(y + 1) * height / n {
+                for sx in x * width / n..(x + 1) * width / n {
+                    let start = ((top + sy) * 1254 + left + sx) * 3;
                     let rgb = &pixels[start..start + 3];
-                    if rgb[1] > 210 {
+                    // Key out only the exterior plum in the header, keeping the dark
+                    // eyes and speaker grille inside the face opaque.
+                    let face = (left + sx >= 530 && left + sx <= 800)
+                        && (top + sy >= 430 && top + sy <= 800);
+                    if rgb[1] > 210 || (header && !face && rgb[1] < 90) {
                         continue;
                     }
                     for c in 0..3 {
@@ -42,7 +50,8 @@ fn icon(n: usize, pixels: &[u8]) -> Vec<u8> {
                     count += 1;
                 }
             }
-            let samples = ((y + 1) * 950 / n - y * 950 / n) * ((x + 1) * 946 / n - x * 946 / n);
+            let samples =
+                ((y + 1) * height / n - y * height / n) * ((x + 1) * width / n - x * width / n);
             for c in sum {
                 v.push((c / count.max(1)) as u8);
             }
@@ -64,11 +73,14 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/N01.png");
     let pixels = artwork();
+    // Keep the header out of the shell icon group.
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    fs::write(out.join("header.dib"), icon(52, &pixels, true)).unwrap();
     let sizes = [16usize, 20, 24, 32, 40, 48, 64, 128, 256];
     let mut images = vec![];
     let mut group = vec![0, 0, 1, 0, sizes.len() as u8, 0];
     for (i, n) in sizes.iter().copied().enumerate() {
-        let bitmap = icon(n, &pixels);
+        let bitmap = icon(n, &pixels, false);
         group.extend([n as u8, n as u8, 0, 0, 1, 0, 32, 0]);
         int(&mut group, bitmap.len());
         word(&mut group, i + 1);
