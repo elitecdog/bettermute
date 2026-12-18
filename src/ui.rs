@@ -224,12 +224,12 @@ pub unsafe fn draw(h: HWND, d: &DRAWITEMSTRUCT) {
             },
             13,
         );
-        text(dc, rect(16, y, 306, 48), &name, 17, 600, INK, false);
+        text(dc, rect(16, y, 274, 48), &name, 17, 600, INK, false);
         text(
             dc,
-            rect(316, y, 88, 48),
+            rect(293, y, 112, 48),
             if auto && off {
-                "Auto"
+                "Games Mute"
             } else if off {
                 "Mute"
             } else {

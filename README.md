@@ -23,7 +23,7 @@ The shortcut uses --startup to start in the tray. If no selection is saved, the 
 
 Under Mute selected, check Games Mute and save. Leave all manual targets clear for games only. Otherwise both detected games and manual targets mute. Games Mute stays checked across category changes. Keep one on protects its chosen app regardless of game detection. Save settings to carry the checkbox state across launches. Restore with the same shortcut.
 
-Each mute checks current playback executables for common Steam, Xbox, Epic, GOG, EA and Ubisoft directory layouts, engine files (Unity, Godot, Unreal), and a short list of game executables. Common launchers and tools are filtered. No network queries or background scans. Refresh updates the Game labels.
+Each mute checks current playback executables for common Steam, Xbox, Epic, GOG, EA and Ubisoft directory layouts, engine files (Unity, Godot, Unreal), and a short list of game executables. Common launchers and tools are filtered. No network queries or background scans. Refresh updates the Games Mute labels.
 
 Detection is approximate. Software in game libraries can match, and unusual installs, protected processes, browser games and streamed games may be missed. Games that start while muted need a restore and another toggle. Turn Games Mute off to use only explicit selections.
 
@@ -31,7 +31,7 @@ Detection is approximate. Software in game libraries can match, and unusual inst
 
 Games Mute includes Steam client audio, common Steam helpers and all identifiable playback executables under steamapps\common or steamapps\workshop\content, including non-game tools. This takes priority over the general launcher filters. Shortcuts to external programs and titles that run outside those folders may require manual selection.
 
-Click an Auto row to change it to Keep on, then save. Refresh to show newly launched apps. Click again and save to remove the override. Exceptions are stored by executable name and apply to all instances while Games Mute is enabled. They survive restarts and do not change Keep one on mode.
+Click a Games Mute row to change it to Keep on, then save. Refresh to show newly launched apps. Click again and save to remove the override. Exceptions are stored by executable name and apply to all instances while Games Mute is enabled. They survive restarts and do not change Keep one on mode.
 
 
 Page Up, Page Down, Insert, Delete, Home and End work alone or with modifiers. Better Mute distinguishes these physical keys from the equivalent keypad positions even with Num Lock off. Only standalone Page Up, Page Down, Home, End, Insert, Delete and F1–F24 reserve their keys. Letters, numbers, symbols and keypad keys still type or perform their usual action while toggling mute. For example, Page Up alone toggles mute without scrolling. Ctrl+Page Up remains available. Bind a combination instead to preserve the plain key.
