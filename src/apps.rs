@@ -28,8 +28,15 @@ pub fn display_name(name: &str) -> String {
     }
 }
 
+// Taskbar windows can temporarily have no caption while minimized or loading.
+fn has_app_identity(style: u32, title_len: i32, minimized: bool) -> bool {
+    title_len > 0 || minimized || style & WS_EX_APPWINDOW != 0
+}
 unsafe extern "system" fn collect_window(h: HWND, data: LPARAM) -> BOOL {
-    if IsWindowVisible(h) == 0 || GetWindowTextLengthW(h) == 0 {
+    let style = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+    if IsWindowVisible(h) == 0
+        || !has_app_identity(style, GetWindowTextLengthW(h), IsIconic(h) != 0)
+    {
         return 1;
     }
     let mut cloaked = 0u32;
@@ -39,12 +46,7 @@ unsafe extern "system" fn collect_window(h: HWND, data: LPARAM) -> BOOL {
         (&mut cloaked as *mut u32).cast(),
         4,
     );
-    if !task_window(
-        GetWindowLongW(h, GWL_EXSTYLE) as u32,
-        !GetWindow(h, GW_OWNER).is_null(),
-        cloaked,
-    ) || h == GetShellWindow()
-    {
+    if !task_window(style, !GetWindow(h, GW_OWNER).is_null(), cloaked) || h == GetShellWindow() {
         return 1;
     }
     let mut pid = 0;
@@ -84,7 +86,7 @@ impl Catalog {
     pub fn game(&self, name: &str) -> bool {
         self.games.contains(&name.to_ascii_lowercase())
     }
-    pub unsafe fn scan() -> (Self, bool) {
+    pub unsafe fn scan(check_games: bool) -> (Self, bool) {
         let mut catalog = Self::default();
         let mut pids = HashSet::<u32>::new();
         let windows_ok = EnumWindows(Some(collect_window), &mut pids as *mut _ as LPARAM) != 0;
@@ -92,7 +94,10 @@ impl Catalog {
             if let Some(path) = audio::executable(pid) {
                 let path = Path::new(&path);
                 if let Some(file) = path.file_name() {
-                    catalog.add(file.to_string_lossy().into_owned(), games::detected(path));
+                    catalog.add(
+                        file.to_string_lossy().into_owned(),
+                        check_games && games::detected(path),
+                    );
                 }
             }
         }
@@ -123,6 +128,12 @@ mod tests {
         assert!(!task_window(0, true, 0));
         assert!(task_window(WS_EX_APPWINDOW, true, 0));
         assert!(task_window(0, false, 0));
+    }
+    #[test]
+    fn temporary_blank_titles() {
+        assert!(has_app_identity(WS_EX_APPWINDOW, 0, false));
+        assert!(has_app_identity(0, 0, true));
+        assert!(!has_app_identity(0, 0, false));
     }
     #[test]
     fn labels() {

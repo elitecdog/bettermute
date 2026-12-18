@@ -64,6 +64,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             PostMessageW(h, WM_APP + 1, 1, 0);
             DefWindowProcW(h, m, w, l)
         }
+        // IsDialogMessage can synthesize IDCANCEL (2) on Escape. Only the
+        // actual Save button may dispatch action 2.
+        WM_COMMAND if w == IDCANCEL as usize && l == 0 => 0,
         WM_COMMAND => {
             PostMessageW(h, WM_APP + 1, w, l);
             0
@@ -341,10 +344,8 @@ unsafe fn run() {
         )
     }
     let mut changes = audio::Changes::default();
-    let (mut catalog, complete) = apps::Catalog::scan();
-    if !complete && registered {
-        label(status, "Some apps could not be listed. Try Refresh.");
-    }
+    // No window or game discovery until the settings UI opens.
+    let mut catalog = apps::Catalog::default();
     let selected = |apps: &Vec<String>| {
         apps.iter()
             .enumerate()
@@ -384,9 +385,11 @@ unsafe fn run() {
     };
     let mut categories = [Vec::new(), Vec::new()];
     categories[except as usize] = names.clone();
-    render(&names, &catalog, &draft_keep);
     if !startup {
         ShowWindow(h, SW_SHOW);
+        if GetActiveWindow() != h {
+            PostMessageW(h, WM_APP + 1, 1, 0);
+        }
     }
     let mut msg: MSG = zeroed();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -459,14 +462,16 @@ unsafe fn run() {
             );
         }
         let current = ui::except(h) as usize;
-        if matches!(action, 1 | 2 | 3 | 11 | 13 | 14) {
+        let sync_list =
+            matches!(action, 1 | 2 | 11 | 13 | 14) || (action == 3 && IsWindowVisible(h) != 0);
+        if sync_list {
             catalog.update(
                 &mut categories[current],
                 selected(&catalog.names),
                 ui::except(h),
             );
         }
-        if ui::automatic(h) && matches!(action, 1 | 2 | 3 | 11 | 13 | 14) {
+        if ui::automatic(h) && sync_list {
             let visible_keep = catalog
                 .names
                 .iter()
@@ -497,6 +502,10 @@ unsafe fn run() {
             14 => {
                 let picked = categories[current].clone();
                 ui::games(h, !ui::game_mode(h));
+                if ui::game_mode(h) {
+                    let (updated,complete)=apps::Catalog::scan(true);
+                    if complete {catalog=updated;}
+                }
                 render(&picked, &catalog, &draft_keep);
                 label(
                     status,
@@ -525,12 +534,14 @@ unsafe fn run() {
 
             1 => {
                 let picked = categories[current].clone();
-                let (updated, complete) = apps::Catalog::scan();
+                let (updated, complete) = apps::Catalog::scan(ui::game_mode(h));
                 if !complete {
                     label(status, "Some apps could not be listed. Try Refresh.");
                 }
-                catalog = updated;
-                render(&picked, &catalog, &draft_keep);
+                if complete || catalog.names.is_empty() {
+                    catalog = updated;
+                    render(&picked, &catalog, &draft_keep);
+                }
             }
             2 => {
                 if changes.count() > 0 {
