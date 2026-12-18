@@ -9,7 +9,7 @@ Windows x64 prototype. Build from the physical project folder with stable Rust u
 4. Close normally to restore before exit. If the process is killed, check Windows Volume Mixer for lingering mutes.
 
 The app stores settings in %LOCALAPPDATA%\BetterMute\settings.txt. It targets executable names across active playback devices, including multiple instances. Protecting a browser protects all its tabs. Use the Discord desktop app for separate control.
-Both modes share a list of visible or minimized titled windows, identifiable playback sessions, and saved targets and exceptions. Silent windows can be selected in advance. Hidden processes with no playback session may be absent.
+Both modes list open application windows, including minimized taskbar windows. Background-only processes and saved rules do not create rows. Hidden choices remain saved and still apply to audio sessions. The list hides the .exe suffix.
 
 Only identifiable sessions present at toggle time are affected. New sessions require a restore and another toggle. Protected or inaccessible sessions may be skipped. System sounds are included in exception mode. Already-muted sessions are left alone. Microphones are never targeted.
 

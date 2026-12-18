@@ -313,7 +313,7 @@ unsafe fn run() {
         )
     }
     let mut changes = audio::Changes::default();
-    let (mut catalog, complete) = apps::Catalog::scan(&[&names, &draft_keep]);
+    let (mut catalog, complete) = apps::Catalog::scan();
     if !complete && registered {
         label(status, "Some apps could not be listed. Try Refresh.");
     }
@@ -334,7 +334,12 @@ unsafe fn run() {
         InvalidateRect(h, null(), 0);
         SendMessageW(list, LB_RESETCONTENT, 0, 0);
         for (i, s) in apps.iter().enumerate() {
-            SendMessageW(list, LB_ADDSTRING, 0, wide(s).as_ptr() as _);
+            SendMessageW(
+                list,
+                LB_ADDSTRING,
+                0,
+                wide(apps::display_name(s)).as_ptr() as _,
+            );
             let manual = picked.iter().any(|p| p.eq_ignore_ascii_case(s));
             let protected =
                 ui::automatic(h) && exclusions.iter().any(|k| k.eq_ignore_ascii_case(s));
@@ -350,6 +355,7 @@ unsafe fn run() {
         SendMessageW(list, LB_SETTOPINDEX, top.max(0) as usize, 0);
     };
     let mut categories = [Vec::new(), Vec::new()];
+    categories[except as usize] = names.clone();
     render(&names, &catalog, &draft_keep);
     if !startup || !tray_ready || !registered || (!games && names.is_empty()) {
         ShowWindow(h, SW_SHOW);
@@ -420,8 +426,16 @@ unsafe fn run() {
                 },
             );
         }
+        let current = ui::except(h) as usize;
+        if matches!(action, 1 | 2 | 3 | 11 | 13 | 14) {
+            catalog.update(
+                &mut categories[current],
+                selected(&catalog.names),
+                ui::except(h),
+            );
+        }
         if ui::automatic(h) && matches!(action, 1 | 2 | 3 | 11 | 13 | 14) {
-            draft_keep = catalog
+            let visible_keep = catalog
                 .names
                 .iter()
                 .enumerate()
@@ -431,6 +445,7 @@ unsafe fn run() {
                 })
                 .map(|(_, s)| s.clone())
                 .collect();
+            catalog.update(&mut draft_keep, visible_keep, false);
         }
         match action {
             10 => {
@@ -443,7 +458,7 @@ unsafe fn run() {
                 );
             }
             14 => {
-                let picked = selected(&catalog.names);
+                let picked = categories[current].clone();
                 ui::games(h, !ui::game_mode(h));
                 render(&picked, &catalog, &draft_keep);
                 label(
@@ -459,7 +474,6 @@ unsafe fn run() {
             }
             11 | 13 => {
                 if ui::except(h) != (action == 13) {
-                    categories[ui::except(h) as usize] = selected(&catalog.names);
                     ui::mode(h, action == 13);
                     render(&categories[ui::except(h) as usize], &catalog, &draft_keep);
                     InvalidateRect(game_button, null(), 0);
@@ -473,10 +487,8 @@ unsafe fn run() {
             }
 
             1 => {
-                let picked = selected(&catalog.names);
-                let other = &categories[(!ui::except(h)) as usize];
-                let (updated, complete) =
-                    apps::Catalog::scan(&[&picked, other, &draft_keep, &names, &keep]);
+                let picked = categories[current].clone();
+                let (updated, complete) = apps::Catalog::scan();
                 if !complete {
                     label(status, "Some apps could not be listed. Try Refresh.");
                 }
@@ -488,7 +500,7 @@ unsafe fn run() {
                     label(status, "Restore audio before changing settings.");
                     continue;
                 }
-                let picked = selected(&catalog.names);
+                let picked = categories[current].clone();
                 let protect = ui::except(h);
                 let auto = ui::automatic(h) && !protect;
                 if (!auto && picked.is_empty()) || protect && picked.len() != 1 {
@@ -556,14 +568,14 @@ unsafe fn run() {
             }
             3 => {
                 if (!games && names.is_empty())
-                    || !apps::same_names(&selected(&catalog.names), &names)
+                    || !apps::same_names(&categories[current], &names)
                     || ui::except(h) != except
                     || ui::game_mode(h) != games
                     || (games && !apps::same_names(&keep, &draft_keep))
                 {
                     label(
                         status,
-                        if selected(&catalog.names).is_empty() && !ui::automatic(h) {
+                        if categories[current].is_empty() && !ui::automatic(h) {
                             "Choose at least one app and save settings."
                         } else {
                             "Save your app selection first."

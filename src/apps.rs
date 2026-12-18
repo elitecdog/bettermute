@@ -3,11 +3,39 @@
 use crate::{audio, games};
 use std::{collections::HashSet, path::Path};
 use windows_sys::Win32::{
-    Foundation::*, System::Threading::GetCurrentProcessId, UI::WindowsAndMessaging::*,
+    Foundation::*, Graphics::Dwm::*, System::Threading::GetCurrentProcessId,
+    UI::WindowsAndMessaging::*,
 };
+
+fn task_window(style: u32, owned: bool, cloaked: u32) -> bool {
+    cloaked == 0
+        && style & WS_EX_TOOLWINDOW == 0
+        && (style & WS_EX_APPWINDOW != 0 || (!owned && style & WS_EX_NOACTIVATE == 0))
+}
+pub fn display_name(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if ext.eq_ignore_ascii_case("exe") => stem,
+        _ => name,
+    }
+}
 
 unsafe extern "system" fn collect_window(h: HWND, data: LPARAM) -> BOOL {
     if IsWindowVisible(h) == 0 || GetWindowTextLengthW(h) == 0 {
+        return 1;
+    }
+    let mut cloaked = 0u32;
+    DwmGetWindowAttribute(
+        h,
+        DWMWA_CLOAKED as u32,
+        (&mut cloaked as *mut u32).cast(),
+        4,
+    );
+    if !task_window(
+        GetWindowLongW(h, GWL_EXSTYLE) as u32,
+        !GetWindow(h, GW_OWNER).is_null(),
+        cloaked,
+    ) || h == GetShellWindow()
+    {
         return 1;
     }
     let mut pid = 0;
@@ -30,17 +58,21 @@ impl Catalog {
         }
         self.names.push(name)
     }
-    fn merge(&mut self, choices: &[&[String]]) {
-        for group in choices {
-            self.names.extend_from_slice(group);
+    // Replace only visible choices. A newly selected sole exception
+    // also replaces a previously saved exception whose window is closed.
+    pub fn update(&self, prior: &mut Vec<String>, visible: Vec<String>, single: bool) {
+        if single && !visible.is_empty() {
+            prior.clear()
+        } else {
+            prior.retain(|old| !self.names.iter().any(|n| n.eq_ignore_ascii_case(old)));
         }
-        self.names.sort_by_key(|s| s.to_ascii_lowercase());
-        self.names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        prior.extend(visible);
+        prior.sort_by_key(|n| n.to_ascii_lowercase());
     }
     pub fn game(&self, name: &str) -> bool {
         self.games.contains(&name.to_ascii_lowercase())
     }
-    pub unsafe fn scan(choices: &[&[String]]) -> (Self, bool) {
+    pub unsafe fn scan() -> (Self, bool) {
         let mut catalog = Self::default();
         let mut pids = HashSet::<u32>::new();
         let windows_ok = EnumWindows(Some(collect_window), &mut pids as *mut _ as LPARAM) != 0;
@@ -52,15 +84,9 @@ impl Catalog {
                 }
             }
         }
-        let playback = audio::sessions(true);
-        let complete = windows_ok && playback.is_ok();
-        if let Ok(rows) = playback {
-            for (name, _, game) in rows {
-                catalog.add(name, game);
-            }
-        }
-        catalog.merge(choices);
-        (catalog, complete)
+        catalog.names.sort_by_key(|s| s.to_ascii_lowercase());
+        catalog.names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        (catalog, windows_ok)
     }
 }
 // Catalog and saved lists are both sorted by lowercase executable name.
@@ -78,28 +104,28 @@ mod tests {
         assert!(!same_names(&[], &["brave.exe".into()]));
     }
     #[test]
-    fn silent_windows_playback_and_saved_rules_share_one_list() {
+    fn taskbar_filter() {
+        assert!(!task_window(0x200000, false, 2)); // Shell-cloaked AWCC
+        assert!(!task_window(WS_EX_TOOLWINDOW, false, 0));
+        assert!(!task_window(WS_EX_NOACTIVATE, false, 0));
+        assert!(!task_window(0, true, 0));
+        assert!(task_window(WS_EX_APPWINDOW, true, 0));
+        assert!(task_window(0, false, 0));
+    }
+    #[test]
+    fn labels() {
+        assert_eq!(display_name("WhatsApp.Root.EXE"), "WhatsApp.Root");
+        assert_eq!(display_name("brave.exe"), "brave");
+        assert_eq!(display_name("test.exe.config"), "test.exe.config");
+    }
+    #[test]
+    fn hidden_choices() {
         let mut c = Catalog::default();
-        c.add("brave.exe".into(), false);
-        c.add("Chrome.exe".into(), false);
-        c.add("steam.exe".into(), true);
-        c.add("STEAM.EXE".into(), false);
-        c.merge(&[
-            &["chrome.exe".into()],
-            &["Discord.exe".into()],
-            &["offline.exe".into()],
-        ]);
-        assert_eq!(
-            c.names,
-            [
-                "brave.exe",
-                "Chrome.exe",
-                "Discord.exe",
-                "offline.exe",
-                "steam.exe"
-            ]
-        );
-        assert!(c.game("STEAM.exe"));
-        assert!(!c.game("brave.exe"));
+        c.add("chrome.exe".into(), false);
+        let mut names = vec!["Chrome.exe".into(), "hidden.exe".into()];
+        c.update(&mut names, vec![], false);
+        assert_eq!(names, ["hidden.exe"]);
+        c.update(&mut names, vec!["chrome.exe".into()], true);
+        assert_eq!(names, ["chrome.exe"]);
     }
 }
