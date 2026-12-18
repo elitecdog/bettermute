@@ -593,10 +593,12 @@ unsafe fn run() {
                 }
             }
             3 if changes.count() > 0 => {
-                changes.restore();
+                let lost = changes.restore();
                 label(
                     status,
-                    if changes.count() == 0 {
+                    if changes.count() == 0 && lost > 0 {
+                        "Audio device disconnected. Check the Windows mixer."
+                    } else if changes.count() == 0 {
                         "Audio restored."
                     } else {
                         "Some sessions failed to restore. Toggle to retry."
@@ -621,7 +623,13 @@ unsafe fn run() {
                     continue;
                 }
                 match changes.apply(&names, except, games, &keep) {
-                    Ok(n) => label(
+                    Ok((0, 0)) if changes.count() == 0 => {
+                        label(status, "No matching playback sessions. Start audio and try again.")
+                    }
+                    Ok((0, _)) if changes.count() == 0 => {
+                        label(status, "Matching apps are already muted in Windows.")
+                    }
+                    Ok((n, _)) => label(
                         status,
                         &format!("Muted {} sessions. {} failed.", changes.count(), n),
                     ),

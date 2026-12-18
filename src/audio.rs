@@ -39,6 +39,7 @@ pub unsafe fn sessions(games: bool) -> Result<Vec<(String, Volume, bool)>> {
     let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
     let outputs = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
     let mut rows = vec![];
+    let mut processes = std::collections::HashMap::new();
     for i in 0..outputs.GetCount()? {
         let Ok(manager) = outputs
             .Item(i)
@@ -61,19 +62,33 @@ pub unsafe fn sessions(games: bool) -> Result<Vec<(String, Volume, bool)>> {
                 rows.push(("System sounds".into(), v, false));
                 continue;
             }
-            if let Some(name) = s.GetProcessId().ok().and_then(|pid| executable(pid)) {
-                let path = std::path::Path::new(&name);
-                if let Some(file) = path.file_name() {
-                    rows.push((
-                        file.to_string_lossy().into_owned(),
-                        v,
-                        games && crate::games::detected(path),
-                    ))
-                }
+            let Ok(pid) = s.GetProcessId() else { continue };
+            // One process may own several streams on several outputs. Scope
+            // the cache to this toggle so reused process IDs cannot go stale.
+            let entry = processes.entry(pid).or_insert_with(|| {
+                let image = executable(pid)?;
+                let path = std::path::Path::new(&image);
+                Some((
+                    path.file_name()?.to_string_lossy().into_owned(),
+                    games && crate::games::detected(path),
+                ))
+            });
+            if let Some((name, game)) = entry.as_ref() {
+                rows.push((name.clone(), v, *game));
             }
         }
     }
     Ok(rows)
+}
+
+fn retry_restore(code: windows::core::HRESULT) -> bool {
+    // An invalidated endpoint no longer accepts calls on the old interface.
+    !matches!(
+        code,
+        AUDCLNT_E_DEVICE_INVALIDATED
+            | AUDCLNT_E_RESOURCES_INVALIDATED
+            | AUDCLNT_E_SERVICE_NOT_RUNNING
+    )
 }
 
 #[derive(Default)]
@@ -88,28 +103,39 @@ impl Changes {
         except: bool,
         games: bool,
         keep: &[String],
-    ) -> Result<usize> {
+    ) -> Result<(usize, usize)> {
+        let mut already_muted = 0;
         let mut failed = 0;
         for (name, v, game) in sessions(games && !except)? {
             if !should_mute(&name, names, except, game, if games { keep } else { &[] }) {
                 continue;
             }
             match v.GetMute() {
-                Ok(m) if m.as_bool() => (),
+                Ok(m) if m.as_bool() => already_muted += 1,
                 Ok(_) if v.SetMute(true, std::ptr::null()).is_ok() => self.0.push(v),
                 _ => failed += 1,
             }
         }
-        Ok(failed)
+        Ok((failed, already_muted))
     }
-    pub unsafe fn restore(&mut self) {
-        self.0
-            .retain(|v| v.SetMute(false, std::ptr::null()).is_err());
+    pub unsafe fn restore(&mut self) -> usize {
+        let mut lost = 0;
+        self.0.retain(|v| match v.SetMute(false, std::ptr::null()) {
+            Ok(()) => false,
+            Err(e) if retry_restore(e.code()) => true,
+            Err(_) => {
+                lost += 1;
+                false
+            }
+        });
+        lost
     }
 }
 impl Drop for Changes {
     fn drop(&mut self) {
-        unsafe { self.restore() }
+        unsafe {
+            self.restore();
+        }
     }
 }
 
@@ -123,6 +149,12 @@ mod tests {
         assert!(should_mute("new.exe", &[], false, true, &keep));
         assert!(!should_mute("Discord.exe", &[], false, false, &keep));
         assert!(should_mute("steam.exe", &[], false, true, &[]));
+    }
+    #[test]
+    fn dead_endpoints_do_not_block_future_toggles() {
+        assert!(!retry_restore(AUDCLNT_E_DEVICE_INVALIDATED));
+        assert!(!retry_restore(AUDCLNT_E_RESOURCES_INVALIDATED));
+        assert!(retry_restore(windows::core::HRESULT(0x80004005u32 as i32)));
     }
     #[test]
     fn include() {
