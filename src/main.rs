@@ -51,7 +51,16 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             0
         }
         WM_CLOSE => {
-            PostQuitMessage(0);
+            // Never strand the window if Windows could not create a tray icon.
+            PostMessageW(h, WM_APP + 1, 16, 0);
+            ShowWindow(
+                h,
+                if GetPropW(h, wide("tray").as_ptr()).is_null() {
+                    SW_MINIMIZE
+                } else {
+                    SW_HIDE
+                },
+            );
             0
         }
         WM_APP if l as u32 == WM_LBUTTONUP || l as u32 == WM_RBUTTONUP => {
@@ -62,6 +71,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_SIZE
             if w == SIZE_MINIMIZED as usize && GetPropW(h, wide("tray").as_ptr()) != null_mut() =>
         {
+            PostMessageW(h, WM_APP + 1, 16, 0);
             ShowWindow(h, SW_HIDE);
             0
         }
@@ -301,6 +311,7 @@ unsafe fn run() {
     );
     button(2, 24, 551, 224, 68, "Save settings");
     let toggle = button(3, 255, 551, 281, 68, "Toggle mute");
+    button(15, 404, 619, 130, 26, "Exit Better Mute");
     ui::mode(h, except);
     let mut pending = key;
     let mut capture = false;
@@ -448,6 +459,11 @@ unsafe fn run() {
             catalog.update(&mut draft_keep, visible_keep, false);
         }
         match action {
+            15=>{
+                if MessageBoxW(h,wide("Are you sure you want to fully close BetterMute?\r\n\r\nYour mute keybind will no longer work until you reopen Better Mute.").as_ptr(),wide("Exit Better Mute").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES{
+                    break;
+                }
+            }
             10 => {
                 capture = true;
                 keys::exclusive::recording(true);
@@ -568,10 +584,10 @@ unsafe fn run() {
             }
             3 => {
                 if (!games && names.is_empty())
-                    || !apps::same_names(&categories[current], &names)
+                    || (IsWindowVisible(h)!=0 && (!apps::same_names(&categories[current], &names)
                     || ui::except(h) != except
                     || ui::game_mode(h) != games
-                    || (games && !apps::same_names(&keep, &draft_keep))
+                    || (games && !apps::same_names(&keep, &draft_keep))))
                 {
                     label(
                         status,

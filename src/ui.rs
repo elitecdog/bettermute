@@ -250,6 +250,37 @@ pub unsafe fn draw(h: HWND, d: &DRAWITEMSTRUCT) {
     let active = (id == 11 && !except(h)) || (id == 13 && except(h));
     let base = if id == 1 || id == 14 { PANEL } else { BG };
     shape(dc, r, base, 0);
+    if id == 15 {
+        if focus {
+            shape(dc, r, PEACH, 12);
+            InflateRect(&mut r, -2, -2);
+        }
+        shape(
+            dc,
+            r,
+            if pressed {
+                0x513c66
+            } else if hover != 0 {
+                PANEL
+            } else {
+                BG
+            },
+            10,
+        );
+        if pressed {
+            OffsetRect(&mut r, 0, 1);
+        }
+        text(
+            dc,
+            r,
+            &s,
+            14,
+            600,
+            if hover != 0 || focus { PEACH } else { SUB },
+            true,
+        );
+        return;
+    }
     if id == 14 {
         let y = if pressed { 13 } else { 11 };
         if focus {

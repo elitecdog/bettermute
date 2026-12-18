@@ -5,8 +5,8 @@ Windows x64 prototype. Build from the physical project folder with stable Rust u
 
 1. Open the apps you want to manage. Better Mute refreshes when it gains focus. Click Refresh to rescan at any time.
 2. Pick a global shortcut (default Ctrl+Shift+M). Choose either selected apps or everything except one app. Click names to toggle selection.
-3. Save settings, then press the shortcut or click Toggle mute. Repeat to restore. Minimize to the notification area. Click the tray icon to reopen.
-4. Close normally to restore before exit. If the process is killed, check Windows Volume Mixer for lingering mutes.
+3. Save settings, then press the shortcut or click Toggle mute. Repeat to restore. Click X or minimize to hide the window. The saved shortcut stays active with your saved settings. Click the tray icon to reopen.
+4. Choose Exit Better Mute at the bottom right and confirm Yes to restore audio and quit. If the process is killed, check Windows Volume Mixer for lingering mutes.
 
 The app stores settings in %LOCALAPPDATA%\BetterMute\settings.txt. It targets executable names across active playback devices, including multiple instances. Protecting a browser protects all its tabs. Use the Discord desktop app for separate control.
 Both modes list open application windows, including minimized taskbar windows. Background-only processes and saved rules do not create rows. Hidden choices remain saved and still apply to audio sessions. The list hides the .exe suffix.
