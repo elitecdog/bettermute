@@ -75,7 +75,7 @@ pub unsafe fn name(code: usize) -> String {
 }
 
 fn dedicated(key: usize) -> bool {
-    matches!(key,0x21..=0x24 | 0x2d | 0x2e | 0x70..=0x87)
+    matches!(key,MOUSE4 | MOUSE5 | 0x21..=0x24 | 0x2d | 0x2e | 0x70..=0x87)
 }
 // RegisterHotKey consumes input. Observe all other standalone keys via Raw Input.
 pub fn use_listener(key: usize) -> bool {
@@ -162,7 +162,7 @@ mod tests {
             let nav = PAIRS.iter().any(|p| p.1 == vk);
             assert_eq!(
                 dedicated(vk),
-                nav || (VK_F1 as usize..=VK_F24 as usize).contains(&vk)
+                mouse(vk) || nav || (VK_F1 as usize..=VK_F24 as usize).contains(&vk)
             );
             assert!(use_listener(vk));
             for mods in [256, 512, 1024, 1792] {
@@ -282,7 +282,12 @@ pub mod exclusive {
             ..Default::default()
         });
         TARGET.set(h);
-        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(callback), GetModuleHandleW(null()), 0);
+        let kind = if mouse(key) {
+            WH_MOUSE_LL
+        } else {
+            WH_KEYBOARD_LL
+        };
+        let hook = SetWindowsHookExW(kind, Some(callback), GetModuleHandleW(null()), 0);
         HOOK.set(hook);
         !hook.is_null()
     }
@@ -298,6 +303,10 @@ pub mod exclusive {
         if code == 0 {
             let msg = w as u32;
             let candidate = match msg {
+                WM_XBUTTONDOWN | WM_XBUTTONUP => {
+                    let event = &*(l as *const MSLLHOOKSTRUCT);
+                    side_button(event.mouseData as usize).map(|vk| (vk, msg == WM_XBUTTONDOWN))
+                }
                 WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
                     let k = &*(l as *const KBDLLHOOKSTRUCT);
                     if (0x70..=0x87).contains(&k.vkCode) {
@@ -331,6 +340,25 @@ pub mod exclusive {
             }
         }
         CallNextHookEx(null_mut(), code, w, l)
+    }
+    #[test]
+    fn exclusive_side_button_only_consumes_its_own_press_and_release() {
+        use Action::*;
+        for (key, other) in [(MOUSE4, MOUSE5), (MOUSE5, MOUSE4)] {
+            assert!(dedicated(key));
+            assert!(!dedicated(key | 512));
+            let mut f = Filter {
+                key,
+                ..Default::default()
+            };
+            assert_eq!(f.handle(key, true, false), Toggle);
+            assert_eq!(f.handle(other, true, false), Pass);
+            assert_eq!(f.handle(other, false, false), Pass);
+            assert_eq!(f.handle(key, true, false), Consume);
+            assert_eq!(f.handle(key, false, false), Consume);
+            assert_eq!(f.handle(key, true, true), Pass);
+            assert_eq!(f.handle(key, false, false), Pass);
+        }
     }
     #[test]
     fn exclusive_button_lifecycle() {
