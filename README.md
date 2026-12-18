@@ -6,7 +6,13 @@ To uninstall, exit Better Mute and remove Better Mute.lnk from shell:startup and
 
 ## Development
 
-For each stable vX.Y.Z release, upload target/release/installer.exe, target/release/better-mute.exe renamed BetterMute.exe, and ASCII version.txt containing X.Y.Z followed by one space and the SHA-256 hex digest of BetterMute.exe. Publish together to elitecdog/bettermute-releases as latest. Verify with `cargo test --release --bin installer public_download -- --ignored`.
+### Signed releases
+
+1. Follow the [Microsoft Artifact Signing quickstart](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart). Review pricing and eligibility, create the account, complete public identity validation, and create a **Public Trust** profile for production.
+2. In the private repository create the GitHub environment `signing` and restrict deployments to main. In Microsoft Entra create an app registration with a GitHub Actions federated credential for elitecdog/bettermute, entity type Environment, name `signing`. Check that its subject matches the repository's OIDC configuration. Assign the app [Artifact Signing Certificate Profile Signer](https://learn.microsoft.com/en-us/azure/artifact-signing/tutorial-assign-roles) on that profile only.
+3. Add environment variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `SIGNING_ENDPOINT` (regional HTTPS endpoint from the account), `SIGNING_ACCOUNT` and `SIGNING_PROFILE`. No client secret or private key is required.
+4. Bump the Cargo package and lockfile version before a new release. Run **Sign BetterMute for Windows x64** from Actions on main. Download the BetterMute-Windows-x64 artifact and extract it. Review the publisher and SHA-256 values in the verification log.
+5. Upload the extracted installer.exe, BetterMute.exe and version.txt together to a draft vX.Y.Z release in elitecdog/bettermute-releases. Use the signed installer hash in the release notes. Publish as latest and verify with `cargo test --release --bin installer public_download -- --ignored`. Never rebuild or modify the files after signing.
 
 Windows x64. Build from the physical project folder with stable Rust using
 `cargo build --release`. Run `cargo test --release` for selection tests.
