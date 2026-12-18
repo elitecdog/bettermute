@@ -18,6 +18,9 @@ pub fn display_name(name: &str) -> String {
         .split('.')
         .find(|part| !part.is_empty())
         .unwrap_or(name);
+    if stem.eq_ignore_ascii_case("steamwebhelper") {
+        return "Steam".into();
+    }
     let mut chars = stem.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
@@ -59,6 +62,9 @@ pub struct Catalog {
 }
 impl Catalog {
     fn add(&mut self, name: String, game: bool) {
+        if name.eq_ignore_ascii_case("explorer.exe") {
+            return;
+        }
         if game {
             self.games.insert(name.to_ascii_lowercase());
         }
@@ -131,6 +137,16 @@ mod tests {
         assert_eq!(display_name("chrome.exe"), "Chrome");
         assert_eq!(display_name("ChatGPT.exe"), "ChatGPT");
         assert_eq!(display_name("écran.helper.exe"), "Écran");
+    }
+    #[test]
+    fn explorer_is_hidden_and_steam_keeps_its_process_identity() {
+        let mut catalog = Catalog::default();
+        catalog.add("Explorer.EXE".into(), false);
+        catalog.add("SteamWebHelper.exe".into(), true);
+        assert_eq!(catalog.names, ["SteamWebHelper.exe"]);
+        assert_eq!(display_name(&catalog.names[0]), "Steam");
+        assert!(catalog.game("steamwebhelper.exe"));
+        assert_eq!(display_name("steamwebhelper.exe"), "Steam");
     }
     #[test]
     fn hidden_choices() {
