@@ -28,7 +28,7 @@ Run the installer with an internet connection. Run it again to check for updates
 
 [Release notes and checksums](https://github.com/elitecdog/bettermute-releases/releases/latest)
 
-![BetterMute running on Windows with Don't Mute Selected keeping Discord and Spotify audible](https://raw.githubusercontent.com/elitecdog/bettermute/main/assets/BetterMute.png)
+![BetterMute running on Windows with Don't Mute Selected keeping only Discord audible](https://raw.githubusercontent.com/elitecdog/bettermute/main/assets/BetterMute-Discord.png)
 
 ## Getting started
 
