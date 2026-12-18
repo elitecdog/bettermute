@@ -1,6 +1,6 @@
 # Better Mute
 
-[Download installer.exe](https://github.com/elitecdog/bettermute-releases/releases/latest/download/installer.exe) for Windows x64. Run it online to install or update. Setup uses Windows PowerShell, installs in %LOCALAPPDATA%\BetterMute, and creates Start menu and Startup shortcuts. If prompted, use Exit Better Mute before retrying. Existing development installs must remove their old Startup shortcut first. Settings are preserved.
+[Download BetterMuteInstaller.exe](https://github.com/elitecdog/bettermute-releases/releases/latest/download/BetterMuteInstaller.exe) for Windows x64. Run it online to install or update. Setup uses Windows PowerShell, installs in %LOCALAPPDATA%\BetterMute, and creates Start menu and Startup shortcuts. If prompted, use Exit Better Mute before retrying. Existing development installs must remove their old Startup shortcut first. Settings are preserved.
 
 To uninstall, exit Better Mute and remove Better Mute.lnk from shell:startup and shell:programs, then remove Better Mute.exe from %LOCALAPPDATA%\BetterMute. Keep settings.txt to retain preferences.
 
@@ -12,7 +12,7 @@ To uninstall, exit Better Mute and remove Better Mute.lnk from shell:startup and
 2. In the private repository create the GitHub environment `signing` and restrict deployments to main. In Microsoft Entra create an app registration with a GitHub Actions federated credential for elitecdog/bettermute, entity type Environment, name `signing`. Check that its subject matches the repository's OIDC configuration. Assign the app [Artifact Signing Certificate Profile Signer](https://learn.microsoft.com/en-us/azure/artifact-signing/tutorial-assign-roles) on that profile only.
 3. Add environment variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `SIGNING_ENDPOINT` (regional HTTPS endpoint from the account), `SIGNING_ACCOUNT` and `SIGNING_PROFILE`. No client secret or private key is required.
 4. Bump the Cargo package and lockfile version before a new release. Run **Sign BetterMute for Windows x64** from Actions on main. Download the BetterMute-Windows-x64 artifact and extract it. Review the publisher and SHA-256 values in the verification log.
-5. Upload the extracted installer.exe, BetterMute.exe and version.txt together to a draft vX.Y.Z release in elitecdog/bettermute-releases. Use the signed installer hash in the release notes. Publish as latest and verify with `cargo test --release --bin installer public_download -- --ignored`. Never rebuild or modify the files after signing.
+5. Upload the extracted BetterMuteInstaller.exe, BetterMute.exe and version.txt together to a draft vX.Y.Z release in elitecdog/bettermute-releases. Use the signed installer hash in the release notes. Publish as latest and verify with `cargo test --release --bin installer public_download -- --ignored`. Never rebuild or modify the files after signing.
 
 Windows x64. Build from the physical project folder with stable Rust using
 `cargo build --release`. Run `cargo test --release` for selection tests.

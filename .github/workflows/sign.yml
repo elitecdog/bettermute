@@ -24,7 +24,7 @@ jobs:
           cargo build --locked --release --bins
           if ($LASTEXITCODE) { throw 'Build failed' }
           New-Item -ItemType Directory signed
-          Copy-Item target/release/installer.exe signed/
+          Copy-Item target/release/installer.exe signed/BetterMuteInstaller.exe
           Copy-Item target/release/better-mute.exe signed/BetterMute.exe
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:

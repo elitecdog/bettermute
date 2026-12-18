@@ -5,7 +5,7 @@ if ($LASTEXITCODE) { throw 'Cannot read package metadata.' }
 $version = ($metadata.packages | Where-Object name -eq 'better-mute').version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable package version.' }
 $publisher = $null
-foreach ($name in 'installer.exe','BetterMute.exe') {
+foreach ($name in 'BetterMuteInstaller.exe','BetterMute.exe') {
     $file = Join-Path $Directory $name
     $sig = Get-AuthenticodeSignature -LiteralPath $file
     if ($sig.Status -ne 'Valid' -or $sig.SignatureType -ne 'Authenticode' -or !$sig.TimeStamperCertificate) {
