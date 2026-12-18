@@ -6,9 +6,7 @@ use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*};
 
 pub type Volume = ISimpleAudioVolume;
 pub fn matches_target(name: &str, names: &[String], except: bool) -> bool {
-    !names.is_empty()
-        && (!except || names.len() == 1)
-        && (names.iter().any(|n| n.eq_ignore_ascii_case(name)) != except)
+    names.iter().any(|n| n.eq_ignore_ascii_case(name)) != except
 }
 
 fn should_mute(name: &str, names: &[String], except: bool, auto: bool, keep: &[String]) -> bool {
@@ -169,8 +167,18 @@ mod tests {
         assert!(matches_target("game.exe", &names, true))
     }
     #[test]
-    fn invalid() {
-        assert!(!matches_target("game.exe", &[], true));
-        assert!(!matches_target("game.exe", &["x".into(), "y".into()], true))
+    fn multiple_exceptions_and_empty_modes() {
+        let apps = ["Discord.exe".into(), "music.exe".into()];
+        assert!(!should_mute("discord.exe", &apps, true, true, &[]));
+        assert!(!should_mute("Music.exe", &apps, true, false, &[]));
+        assert!(should_mute(
+            "game.exe",
+            &apps,
+            true,
+            false,
+            &["game.exe".into()]
+        ));
+        assert!(matches_target("game.exe", &[], true));
+        assert!(!matches_target("game.exe", &[], false));
     }
 }

@@ -18,7 +18,7 @@ Windows x64. Build from the physical project folder with stable Rust using
 `cargo build --release`. Run `cargo test --release` for selection tests.
 
 1. Open the apps you want to manage. Better Mute refreshes when it gains focus. Click Refresh to rescan at any time.
-2. Pick a global shortcut (default Ctrl+Shift+M). Choose either selected apps or everything except one app. Click names to toggle selection.
+2. Pick a global shortcut (default Ctrl+Shift+M). Choose Mute Selected to silence just the apps you select, or Don't Mute Selected to silence everything except the apps you select. Click names to toggle selection.
 3. Save settings, then press the shortcut or click Toggle mute. Repeat to restore. Click X or minimize to hide the window. The saved shortcut stays active with your saved settings. Click the tray icon to reopen.
 4. Choose Exit Better Mute at the bottom right and confirm Yes to restore audio and quit. If the process is killed, check Windows Volume Mixer for lingering mutes.
 
@@ -27,7 +27,7 @@ Both modes list open application windows, including minimized taskbar windows. B
 
 Only identifiable sessions present at toggle time are affected. New sessions require a restore and another toggle. Protected or inaccessible sessions may be skipped. System sounds are included in exception mode. Already-muted sessions are left alone. Microphones are never targeted.
 
-Click the shortcut to record a combination. Esc cancels recording. A speaker previews an app that stays audible, and a red X marks one to mute. These icons describe the saved or pending rule, not the live Windows mixer state. Click anywhere on a row to change it. In Keep one on mode, selecting another row replaces the exception. Each category retains its selection while the window is open.
+Click the shortcut to record a combination. Esc cancels recording. A speaker previews an app that stays audible, and a red X marks one to mute. These icons describe the saved or pending rule, not the live Windows mixer state. Click anywhere on a row to change it. On first use of Don't Mute Selected, BetterMute selects Discord if open. Save settings remembers both lists across restarts. Saving an empty exception list mutes all eligible sessions when toggled, including Discord.
 
 ## Windows sign-in
 
@@ -37,7 +37,7 @@ The shortcut uses --startup to start in the tray. Sign-in never opens the settin
 
 ## Games Mute
 
-Under Mute selected, check Games Mute and save. Leave all manual targets clear for games only. Otherwise both detected games and manual targets mute. Games Mute stays checked across category changes. Keep one on protects its chosen app regardless of game detection. Save settings to carry the checkbox state across launches. Restore with the same shortcut.
+Under Mute selected, check Games Mute and save. Leave all manual targets clear for games only. Otherwise both detected games and manual targets mute. Games Mute stays checked across category changes. Don't Mute Selected protects all its chosen apps regardless of game detection. Save settings to carry the checkbox state across launches. Restore with the same shortcut.
 
 Each mute checks current playback executables for common Steam, Xbox, Epic, GOG, EA and Ubisoft directory layouts, engine files (Unity, Godot, Unreal), and a short list of game executables. Common launchers and tools are filtered. No network queries or background scans. Refresh updates the Games Mute labels.
 
@@ -47,7 +47,7 @@ Detection is approximate. Software in game libraries can match, and unusual inst
 
 Games Mute includes Steam client audio, common Steam helpers and all identifiable playback executables under steamapps\common or steamapps\workshop\content, including non-game tools. This takes priority over the general launcher filters. Shortcuts to external programs and titles that run outside those folders may require manual selection.
 
-Click a Games Mute row to change it to Keep on, then save. Refresh to show newly launched apps. Click again and save to remove the override. Exceptions are stored by executable name and apply to all instances while Games Mute is enabled. They survive restarts and do not change Keep one on mode.
+Click a Games Mute row to change it to Keep on, then save. Refresh to show newly launched apps. Click again and save to remove the override. Exceptions are stored by executable name and apply to all instances while Games Mute is enabled. They survive restarts and do not change Don't Mute Selected mode.
 
 
 Page Up, Page Down, Insert, Delete, Home and End work alone or with modifiers. Better Mute distinguishes these physical keys from the equivalent keypad positions even with Num Lock off. Only standalone Page Up, Page Down, Home, End, Insert, Delete and F1–F24 reserve their keys. Letters, numbers, symbols and keypad keys still type or perform their usual action while toggling mute. For example, Page Up alone toggles mute without scrolling. Ctrl+Page Up remains available. Bind a combination instead to preserve the plain key.

@@ -106,7 +106,7 @@ pub unsafe fn surface(h: HWND, dc: HDC) {
         dc,
         rect(26, 153, 510, 28),
         if except(h) {
-            "Choose the one app that stays audible."
+            "Keep selected apps audible and mute everything else."
         } else {
             if game_mode(h) {
                 "Steam apps and games mute by default. Click one to keep it on."

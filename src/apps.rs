@@ -72,14 +72,9 @@ impl Catalog {
         }
         self.names.push(name)
     }
-    // Replace only visible choices. A newly selected sole exception
-    // also replaces a previously saved exception whose window is closed.
-    pub fn update(&self, prior: &mut Vec<String>, visible: Vec<String>, single: bool) {
-        if single && !visible.is_empty() {
-            prior.clear()
-        } else {
-            prior.retain(|old| !self.names.iter().any(|n| n.eq_ignore_ascii_case(old)));
-        }
+    // Closed apps retain their rules in either mode.
+    pub fn update(&self, prior: &mut Vec<String>, visible: Vec<String>) {
+        prior.retain(|old| !self.names.iter().any(|n| n.eq_ignore_ascii_case(old)));
         prior.extend(visible);
         prior.sort_by_key(|n| n.to_ascii_lowercase());
     }
@@ -189,9 +184,9 @@ mod tests {
         let mut c = Catalog::default();
         c.add("chrome.exe".into(), false);
         let mut names = vec!["Chrome.exe".into(), "hidden.exe".into()];
-        c.update(&mut names, vec![], false);
+        c.update(&mut names, vec![]);
         assert_eq!(names, ["hidden.exe"]);
-        c.update(&mut names, vec!["chrome.exe".into()], true);
-        assert_eq!(names, ["chrome.exe"]);
+        c.update(&mut names, vec!["chrome.exe".into()]);
+        assert_eq!(names, ["chrome.exe", "hidden.exe"]);
     }
 }
