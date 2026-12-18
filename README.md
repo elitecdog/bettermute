@@ -19,7 +19,7 @@ Click the shortcut to record a combination. Esc cancels recording. A speaker pre
 
 After building, close the installed copy and run .\Install-Startup.ps1 from PowerShell to install or update app\Better Mute.exe and its per-user Startup shortcut. Keep that folder available at sign-in. Disable Better Mute in Windows Settings > Apps > Startup to opt out.
 
-The shortcut uses --startup to start in the tray. If no selection is saved, the tray is unavailable, or Windows rejects the shortcut, the window opens instead. Opening the installed executable again brings up the running window. Settings are saved on Save settings, including targets that currently have no playback session. Each sign-in starts with no mute applied until you press the shortcut.
+The shortcut uses --startup to start in the tray. Sign-in never opens the settings window. If Explorer is still starting, Better Mute retries adding its icon. Open the app manually to configure missing selections or resolve a shortcut conflict. Opening the installed executable again brings up the running window. Settings are saved on Save settings, including targets that currently have no playback session. Each sign-in starts with no mute applied until you press the shortcut.
 
 ## Games Mute
 

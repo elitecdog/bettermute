@@ -23,8 +23,26 @@ unsafe fn label(h: HWND, s: &str) {
     SetWindowTextW(h, wide(s).as_ptr());
     InvalidateRect(h, null(), 0);
 }
+const TRAY_RETRY: usize = 101;
+fn taskbar_created() -> u32 {
+    static ID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ID.get_or_init(|| unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) })
+}
+unsafe fn ensure_tray(h: HWND, tray: &NOTIFYICONDATAW) {
+    if Shell_NotifyIconW(NIM_ADD, tray) != 0 || Shell_NotifyIconW(NIM_MODIFY, tray) != 0 {
+        KillTimer(h, TRAY_RETRY);
+        SetPropW(h, wide("tray").as_ptr(), h);
+    } else {
+        RemovePropW(h, wide("tray").as_ptr());
+        SetTimer(h, TRAY_RETRY, 2000, None);
+    }
+}
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
+        id if id != 0 && id == taskbar_created() => {
+            PostMessageW(h, WM_TIMER, TRAY_RETRY, 0);
+            0
+        }
         WM_PRINTCLIENT => {
             ui::surface(h, w as HDC);
             0
@@ -180,7 +198,9 @@ unsafe fn run() {
             return;
         }
         Err(_) => {
-            MessageBoxW(null_mut(),wide("Cannot open the Better Mute settings folder. Check your Windows account permissions.").as_ptr(),wide("Better Mute").as_ptr(),MB_ICONERROR);
+            if !startup {
+                MessageBoxW(null_mut(),wide("Cannot open the Better Mute settings folder. Check your Windows account permissions.").as_ptr(),wide("Better Mute").as_ptr(),MB_ICONERROR);
+            }
             return;
         }
     };
@@ -238,10 +258,7 @@ unsafe fn run() {
     SendMessageW(h, WM_SETICON, ICON_SMALL as usize, tray.hIcon as isize);
     let tip = wide("Better Mute - click to open");
     tray.szTip[..tip.len()].copy_from_slice(&tip);
-    let tray_ready = Shell_NotifyIconW(NIM_ADD, &tray) != 0;
-    if tray_ready {
-        SetPropW(h, wide("tray").as_ptr(), h);
-    }
+    ensure_tray(h, &tray);
 
     let saved = fs::read_to_string(&path).unwrap_or_default();
     let mut lines = saved.lines();
@@ -368,11 +385,15 @@ unsafe fn run() {
     let mut categories = [Vec::new(), Vec::new()];
     categories[except as usize] = names.clone();
     render(&names, &catalog, &draft_keep);
-    if !startup || !tray_ready || !registered || (!games && names.is_empty()) {
+    if !startup {
         ShowWindow(h, SW_SHOW);
     }
     let mut msg: MSG = zeroed();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+        if msg.message == WM_TIMER && msg.hwnd == h && msg.wParam == TRAY_RETRY {
+            ensure_tray(h, &tray);
+            continue;
+        }
         let mut physical_press = false;
         if msg.message == WM_INPUT {
             if let Some((vk, down)) = keys::event(msg.lParam, key) {
