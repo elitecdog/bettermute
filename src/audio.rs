@@ -19,7 +19,7 @@ fn should_mute(name: &str, names: &[String], except: bool, auto: bool, keep: &[S
         && (auto || matches_target(name, names, false))
 }
 
-unsafe fn executable(pid: u32) -> Option<String> {
+pub(crate) unsafe fn executable(pid: u32) -> Option<String> {
     let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
     if h.is_null() {
         return None;

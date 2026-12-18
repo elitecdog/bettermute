@@ -133,7 +133,7 @@ pub unsafe fn surface(h: HWND, dc: HDC) {
         text(
             dc,
             rect(32, 328, 496, 50),
-            "Start playback in an app, then refresh.",
+            "Open an app, then click Refresh.",
             17,
             400,
             SUB,

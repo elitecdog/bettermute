@@ -3,12 +3,14 @@
 Windows x64 prototype. Build from the physical project folder with stable Rust using
 `cargo build --release`. Run `cargo test --release` for selection tests.
 
-1. Start playback in the apps you want to manage. Open Better Mute and click Refresh.
+1. Open the apps you want to manage. Better Mute refreshes when it gains focus. Click Refresh to rescan at any time.
 2. Pick a global shortcut (default Ctrl+Shift+M). Choose either selected apps or everything except one app. Click names to toggle selection.
 3. Save settings, then press the shortcut or click Toggle mute. Repeat to restore. Minimize to the notification area. Click the tray icon to reopen.
 4. Close normally to restore before exit. If the process is killed, check Windows Volume Mixer for lingering mutes.
 
 The app stores settings in %LOCALAPPDATA%\BetterMute\settings.txt. It targets executable names across active playback devices, including multiple instances. Protecting a browser protects all its tabs. Use the Discord desktop app for separate control.
+Both modes share a list of visible or minimized titled windows, identifiable playback sessions, and saved targets and exceptions. Silent windows can be selected in advance. Hidden processes with no playback session may be absent.
+
 Only identifiable sessions present at toggle time are affected. New sessions require a restore and another toggle. Protected or inaccessible sessions may be skipped. System sounds are included in exception mode. Already-muted sessions are left alone. Microphones are never targeted.
 
 Click the shortcut to record a combination. Esc cancels recording. A speaker previews an app that stays audible, and a red X marks one to mute. These icons describe the saved or pending rule, not the live Windows mixer state. Click anywhere on a row to change it. In Keep one on mode, selecting another row replaces the exception. Each category retains its selection while the window is open.

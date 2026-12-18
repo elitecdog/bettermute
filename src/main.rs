@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod apps;
 mod audio;
 mod games;
 mod keys;
@@ -40,6 +41,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_MEASUREITEM => {
             (*(l as *mut MEASUREITEMSTRUCT)).itemHeight = 48;
             1
+        }
+        WM_ACTIVATE if w & 0xffff != 0 => {
+            PostMessageW(h, WM_APP + 1, 1, 0);
+            DefWindowProcW(h, m, w, l)
         }
         WM_COMMAND => {
             PostMessageW(h, WM_APP + 1, w, l);
@@ -277,6 +282,7 @@ unsafe fn run() {
         240,
         WS_TABSTOP
             | WS_VSCROLL
+            | LBS_DISABLENOSCROLL as u32
             | LBS_NOTIFY as u32
             | LBS_OWNERDRAWFIXED as u32
             | LBS_HASSTRINGS as u32
@@ -285,7 +291,7 @@ unsafe fn run() {
     let status = control(
         h,
         "STATIC",
-        "Play audio in a missing app, then click Refresh.",
+        "Open an app, then click Refresh to add it to the list.",
         20,
         20,
         507,
@@ -307,7 +313,10 @@ unsafe fn run() {
         )
     }
     let mut changes = audio::Changes::default();
-    let mut apps = vec![];
+    let (mut catalog, complete) = apps::Catalog::scan(&[&names, &draft_keep]);
+    if !complete && registered {
+        label(status, "Some apps could not be listed. Try Refresh.");
+    }
     let selected = |apps: &Vec<String>| {
         apps.iter()
             .enumerate()
@@ -318,25 +327,9 @@ unsafe fn run() {
             .map(|(_, s)| s.clone())
             .collect::<Vec<_>>()
     };
-    let refresh = |picked: &[String], apps: &mut Vec<String>, exclusions: &[String]| {
-        *apps = picked.to_vec();
-        if ui::automatic(h) {
-            apps.extend_from_slice(exclusions);
-        }
-        let mut detected = std::collections::HashSet::new();
-        match audio::sessions(ui::automatic(h)) {
-            Ok(rows) => {
-                for (name, _, game) in rows {
-                    if game {
-                        detected.insert(name.to_ascii_lowercase());
-                    }
-                    apps.push(name)
-                }
-            }
-            Err(_) => label(status, "Could not read Windows audio sessions."),
-        }
-        apps.sort_by_key(|s| s.to_ascii_lowercase());
-        apps.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    let render = |picked: &[String], catalog: &apps::Catalog, exclusions: &[String]| {
+        let apps = &catalog.names;
+        let top = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
         ShowWindow(list, if apps.is_empty() { SW_HIDE } else { SW_SHOW });
         InvalidateRect(h, null(), 0);
         SendMessageW(list, LB_RESETCONTENT, 0, 0);
@@ -345,7 +338,7 @@ unsafe fn run() {
             let manual = picked.iter().any(|p| p.eq_ignore_ascii_case(s));
             let protected =
                 ui::automatic(h) && exclusions.iter().any(|k| k.eq_ignore_ascii_case(s));
-            let auto = detected.contains(&s.to_ascii_lowercase()) || protected;
+            let auto = ui::automatic(h) && (catalog.game(s) || protected);
             // Item 1 is automatic only. Item 2 also has a pre-existing manual selection.
             if auto {
                 SendMessageW(list, LB_SETITEMDATA, i, if manual { 2 } else { 1 });
@@ -354,9 +347,10 @@ unsafe fn run() {
                 SendMessageW(list, LB_SETSEL, 1, i as _);
             }
         }
+        SendMessageW(list, LB_SETTOPINDEX, top.max(0) as usize, 0);
     };
     let mut categories = [Vec::new(), Vec::new()];
-    refresh(&names, &mut apps, &draft_keep);
+    render(&names, &catalog, &draft_keep);
     if !startup || !tray_ready || !registered || (!games && names.is_empty()) {
         ShowWindow(h, SW_SHOW);
     }
@@ -427,7 +421,8 @@ unsafe fn run() {
             );
         }
         if ui::automatic(h) && matches!(action, 1 | 2 | 3 | 11 | 13 | 14) {
-            draft_keep = apps
+            draft_keep = catalog
+                .names
                 .iter()
                 .enumerate()
                 .filter(|(i, _)| {
@@ -448,9 +443,9 @@ unsafe fn run() {
                 );
             }
             14 => {
-                let picked = selected(&apps);
+                let picked = selected(&catalog.names);
                 ui::games(h, !ui::game_mode(h));
-                refresh(&picked, &mut apps, &draft_keep);
+                render(&picked, &catalog, &draft_keep);
                 label(
                     status,
                     if ui::except(h) {
@@ -464,9 +459,9 @@ unsafe fn run() {
             }
             11 | 13 => {
                 if ui::except(h) != (action == 13) {
-                    categories[ui::except(h) as usize] = selected(&apps);
+                    categories[ui::except(h) as usize] = selected(&catalog.names);
                     ui::mode(h, action == 13);
-                    refresh(&categories[ui::except(h) as usize], &mut apps, &draft_keep);
+                    render(&categories[ui::except(h) as usize], &catalog, &draft_keep);
                     InvalidateRect(game_button, null(), 0);
                     label(status, "Choose your apps and save settings.");
                 }
@@ -477,13 +472,23 @@ unsafe fn run() {
                 SendMessageW(list, LB_SETSEL, 1, idx);
             }
 
-            1 => refresh(&selected(&apps), &mut apps, &draft_keep),
+            1 => {
+                let picked = selected(&catalog.names);
+                let other = &categories[(!ui::except(h)) as usize];
+                let (updated, complete) =
+                    apps::Catalog::scan(&[&picked, other, &draft_keep, &names, &keep]);
+                if !complete {
+                    label(status, "Some apps could not be listed. Try Refresh.");
+                }
+                catalog = updated;
+                render(&picked, &catalog, &draft_keep);
+            }
             2 => {
                 if changes.count() > 0 {
                     label(status, "Restore audio before changing settings.");
                     continue;
                 }
-                let picked = selected(&apps);
+                let picked = selected(&catalog.names);
                 let protect = ui::except(h);
                 let auto = ui::automatic(h) && !protect;
                 if (!auto && picked.is_empty()) || protect && picked.len() != 1 {
@@ -551,14 +556,14 @@ unsafe fn run() {
             }
             3 => {
                 if (!games && names.is_empty())
-                    || selected(&apps) != names
+                    || !apps::same_names(&selected(&catalog.names), &names)
                     || ui::except(h) != except
                     || ui::game_mode(h) != games
-                    || (games && keep != draft_keep)
+                    || (games && !apps::same_names(&keep, &draft_keep))
                 {
                     label(
                         status,
-                        if selected(&apps).is_empty() && !ui::automatic(h) {
+                        if selected(&catalog.names).is_empty() && !ui::automatic(h) {
                             "Choose at least one app and save settings."
                         } else {
                             "Save your app selection first."
