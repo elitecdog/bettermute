@@ -26,7 +26,7 @@ No complicated audio routing. No virtual audio devices. No unnecessary distracti
 
 Run the installer with an internet connection. Run it again to check for updates. BetterMute keeps your settings and starts in the system tray when you sign in.
 
-[Release notes and checksums](https://github.com/elitecdog/bettermute-releases/releases/latest) · [Code signing policy](#code-signing-policy)
+[Release notes and checksums](https://github.com/elitecdog/bettermute-releases/releases/latest)
 
 ![BetterMute running on Windows with Don't Mute Selected keeping only Discord audible](https://raw.githubusercontent.com/elitecdog/bettermute/main/assets/BetterMute-Discord.png)
 
@@ -39,16 +39,6 @@ Run the installer with an internet connection. Run it again to check for updates
 The first time you choose **Don't Mute Selected**, BetterMute selects Discord if it's open. Save your settings to remember both lists. Leaving this list empty mutes all eligible apps when you press the shortcut.
 
 Closing the window keeps the shortcut active. Choose **Exit Better Mute** to quit completely.
-
-## Code signing policy
-
-BetterMute is applying to the [SignPath Foundation](https://signpath.org/) for code signing. **Version 1.1.0 is unsigned.**
-
-**Planned arrangement upon approval** — Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-**Proposed roles** — [@elitecdog](https://github.com/elitecdog) maintains the code, reviews outside contributions, and will manually approve each signing request.
-
-**Privacy policy** — BetterMute stores settings locally. The desktop app does not send your keystrokes, app list, or audio to a server. When you run the installer, it contacts GitHub to check the latest version and download the app if needed. [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies to those requests.
 
 ## Open source
 
