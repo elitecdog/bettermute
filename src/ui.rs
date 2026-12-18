@@ -74,14 +74,16 @@ pub unsafe fn surface(h: HWND, dc: HDC) {
     let mut client = zeroed::<RECT>();
     GetClientRect(h, &mut client);
     shape(dc, client, BG, 0);
-    for (i, n) in [14, 30, 42, 24, 12].iter().enumerate() {
-        shape(
-            dc,
-            rect(26 + i as i32 * 8, 41 - n / 2, 5, *n),
-            if i < 2 { PEACH } else { LILAC },
-            5,
-        );
-    }
+    // LR_SHARED keeps ownership of the icon with Windows.
+    let logo = LoadImageW(
+        GetModuleHandleW(null()),
+        1usize as *const u16,
+        IMAGE_ICON,
+        48,
+        48,
+        LR_SHARED,
+    );
+    DrawIconEx(dc, 22, 16, logo as HICON, 48, 48, 0, null_mut(), DI_NORMAL);
     text(
         dc,
         rect(78, 13, 240, 52),

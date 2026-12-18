@@ -12,3 +12,6 @@ opt-level = "s"
 lto = true
 strip = true
 panic = "abort"
+
+[build-dependencies]
+png = "0.17"

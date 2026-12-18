@@ -1,5 +1,4 @@
-// Embed the same five waveform bars as the window header. Build the two
-// Windows icon resources directly so GNU builds need no external SDK tools.
+// Compile the original N01 proof into native Windows icon resources.
 use std::{env, fs, path::PathBuf};
 fn word(v: &mut Vec<u8>, n: usize) {
     v.extend((n as u16).to_le_bytes())
@@ -7,42 +6,47 @@ fn word(v: &mut Vec<u8>, n: usize) {
 fn int(v: &mut Vec<u8>, n: usize) {
     v.extend((n as u32).to_le_bytes())
 }
-fn icon(n: usize) -> Vec<u8> {
+fn artwork() -> Vec<u8> {
+    let mut reader = png::Decoder::new(&include_bytes!("assets/N01.png")[..])
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(
+        (info.width, info.height, info.color_type, info.bit_depth),
+        (1254, 1254, png::ColorType::Rgb, png::BitDepth::Eight)
+    );
+    pixels
+}
+fn icon(n: usize, pixels: &[u8]) -> Vec<u8> {
     let mut v = vec![];
     for x in [40, n, n * 2, 0x200001, 0, n * n * 4, 0, 0, 0, 0] {
         int(&mut v, x)
     }
-    for y in 0..n {
+    // Sample just the main tile, retaining its original padding and offset.
+    // Windows DIBs store rows bottom-up. Only the ivory corners are transparent.
+    for y in (0..n).rev() {
         for x in 0..n {
-            let mut sum = [0usize; 4];
-            for j in 0..4 {
-                for i in 0..4 {
-                    let sample = |a: usize, b: usize| {
-                        (((a * 4 + b) as f32 + 0.5) / (n * 4) as f32 - 0.5) * 52.
-                    };
-                    let (u, t) = (sample(x, i), sample(y, j).abs());
-                    let mut color = if ((u.abs() - 15.).max(0.)).hypot((t - 15.).max(0.)) <= 11. {
-                        [38, 21, 29, 255]
-                    } else {
-                        [0; 4]
-                    };
-                    for (k, h) in [14., 30., 42., 24., 12.].iter().enumerate() {
-                        if (u - (k as f32 - 2.) * 9.).hypot((t - h / 2. + 3.).max(0.)) <= 3. {
-                            color = if k < 2 {
-                                [151, 190, 255, 255]
-                            } else {
-                                [255, 182, 217, 255]
-                            };
-                        }
+            let mut sum = [0usize; 3];
+            let mut count = 0;
+            for sy in y * 950 / n..(y + 1) * 950 / n {
+                for sx in x * 946 / n..(x + 1) * 946 / n {
+                    let start = ((55 + sy) * 1254 + 153 + sx) * 3;
+                    let rgb = &pixels[start..start + 3];
+                    if rgb[1] > 210 {
+                        continue;
                     }
-                    for c in 0..4 {
-                        sum[c] += color[c]
+                    for c in 0..3 {
+                        sum[c] += rgb[2 - c] as usize;
                     }
+                    count += 1;
                 }
             }
+            let samples = ((y + 1) * 950 / n - y * 950 / n) * ((x + 1) * 946 / n - x * 946 / n);
             for c in sum {
-                v.push((c / 16) as u8)
+                v.push((c / count.max(1)) as u8);
             }
+            v.push((255 * count / samples) as u8);
         }
     }
     v.resize(v.len() + n * n.div_ceil(32) * 4, 0);
@@ -58,11 +62,13 @@ fn directory(v: &mut Vec<u8>, entries: &[(usize, usize)]) {
 }
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=assets/N01.png");
+    let pixels = artwork();
     let sizes = [16usize, 20, 24, 32, 40, 48, 64, 128, 256];
     let mut images = vec![];
     let mut group = vec![0, 0, 1, 0, sizes.len() as u8, 0];
     for (i, n) in sizes.iter().copied().enumerate() {
-        let bitmap = icon(n);
+        let bitmap = icon(n, &pixels);
         group.extend([n as u8, n as u8, 0, 0, 1, 0, 32, 0]);
         int(&mut group, bitmap.len());
         word(&mut group, i + 1);
