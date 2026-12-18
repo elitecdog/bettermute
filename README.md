@@ -34,8 +34,6 @@ Games Mute includes Steam client audio, common Steam helpers and all identifiabl
 Click an Auto row to change it to Keep on, then save. Refresh to show newly launched apps. Click again and save to remove the override. Exceptions are stored by executable name and apply to all instances while Games Mute is enabled. They survive restarts and do not change Keep one on mode.
 
 
-Page Up, Page Down, Insert, Delete, Home and End work alone or with modifiers. Better Mute distinguishes these physical keys from the equivalent keypad positions even with Num Lock off. Standalone shortcuts reserve the button while Better Mute is running. For example, Page Up alone toggles mute without scrolling. Ctrl+Page Up remains available. Bind a combination instead to preserve the plain key.
+Page Up, Page Down, Insert, Delete, Home and End work alone or with modifiers. Better Mute distinguishes these physical keys from the equivalent keypad positions even with Num Lock off. Only standalone Page Up, Page Down, Home, End, Insert, Delete and F1–F24 reserve their keys. Letters, numbers, symbols and keypad keys still type or perform their usual action while toggling mute. For example, Page Up alone toggles mute without scrolling. Ctrl+Page Up remains available. Bind a combination instead to preserve the plain key.
 
-For Mouse 4 or Mouse 5, click Global Shortcut, keep the pointer over Better Mute, press a side button (optionally with Ctrl, Alt or Shift), then save. A standalone side button no longer invokes Back or Forward in ordinary Windows apps. Games that read device input directly may still respond. Extra gaming mouse buttons that use vendor-specific profiles can be mapped to a keyboard shortcut in the mouse software.
-
-
+For Mouse 4 or Mouse 5, click Global Shortcut, keep the pointer over Better Mute, press a side button (optionally with Ctrl, Alt or Shift), then save. Side buttons retain their usual Back or Forward action. Extra gaming mouse buttons that use vendor-specific profiles can be mapped to a keyboard shortcut in the mouse software.

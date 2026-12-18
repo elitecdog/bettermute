@@ -108,11 +108,14 @@ fn binding(code: usize) -> (u32, u32) {
     (mods as u32 | MOD_NOREPEAT, (code & 255) as u32)
 }
 unsafe fn register(h: HWND, key: usize) -> bool {
-    if keys::physical(key) {
+    if matches!(key & 255,0 | 16..=18 | 91 | 92 | 160..=165) {
+        return false;
+    }
+    if keys::use_listener(key) {
         return keys::listen(h, key);
     }
     let (mods, vk) = binding(key);
-    vk != 0 && !matches!(vk,16..=18 | 91 | 92 | 160..=165) && RegisterHotKey(h, 1, mods, vk) != 0
+    RegisterHotKey(h, 1, mods, vk) != 0
 }
 fn session_lock(folder: &std::path::Path) -> std::io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;

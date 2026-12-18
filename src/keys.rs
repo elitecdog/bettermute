@@ -74,10 +74,15 @@ pub unsafe fn name(code: usize) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
-// Only subscribe while a location-sensitive shortcut is configured.
-// Do not suppress normal keyboard input or retain unrelated keystrokes.
+fn dedicated(key: usize) -> bool {
+    matches!(key,0x21..=0x24 | 0x2d | 0x2e | 0x70..=0x87)
+}
+// RegisterHotKey consumes input. Observe all other standalone keys via Raw Input.
+pub fn use_listener(key: usize) -> bool {
+    key & 0x700 == 0 || physical(key)
+}
 pub unsafe fn listen(h: HWND, key: usize) -> bool {
-    if key & 0x700 == 0 {
+    if dedicated(key) {
         return exclusive::install(h, key);
     }
     let device = RAWINPUTDEVICE {
@@ -93,9 +98,9 @@ pub unsafe fn listen(h: HWND, key: usize) -> bool {
     RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) != 0
 }
 pub unsafe fn release(h: HWND, key: usize) {
-    if physical(key) && key & 0x700 == 0 {
+    if dedicated(key) {
         exclusive::remove();
-    } else if physical(key) {
+    } else if use_listener(key) {
         listen(null_mut(), key);
     } else {
         UnregisterHotKey(h, 1);
@@ -121,7 +126,10 @@ pub unsafe fn event(l: isize, key: usize) -> Option<(usize, bool)> {
         return None;
     }
     let k = raw.data.keyboard;
-    let vk = location(k.MakeCode as usize, k.Flags & 2 != 0)?;
+    let vk = location(k.MakeCode as usize, k.Flags & 2 != 0).unwrap_or(k.VKey as usize);
+    if vk != key & 255 {
+        return None;
+    }
     Some((vk, k.Flags & 1 == 0))
 }
 #[derive(Default)]
@@ -148,6 +156,21 @@ impl Press {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn standalone_policy() {
+        for vk in 1..=255 {
+            let nav = PAIRS.iter().any(|p| p.1 == vk);
+            assert_eq!(
+                dedicated(vk),
+                nav || (VK_F1 as usize..=VK_F24 as usize).contains(&vk)
+            );
+            assert!(use_listener(vk));
+            for mods in [256, 512, 1024, 1792] {
+                assert!(!dedicated(vk | mods));
+            }
+        }
+        assert!(!use_listener(512 | 0x57)); // Ctrl+W remains a registered combination.
+    }
     #[test]
     fn side_buttons() {
         for (id, key, down, label) in [(1, MOUSE4, 0x40, "Mouse 4"), (2, MOUSE5, 0x100, "Mouse 5")]
@@ -253,17 +276,13 @@ pub mod exclusive {
         FILTER.set(filter);
     }
     pub unsafe fn install(h: HWND, key: usize) -> bool {
-        let kind = if mouse(key) {
-            WH_MOUSE_LL
-        } else {
-            WH_KEYBOARD_LL
-        };
+        debug_assert!(dedicated(key));
         FILTER.set(Filter {
             key: key & 255,
             ..Default::default()
         });
         TARGET.set(h);
-        let hook = SetWindowsHookExW(kind, Some(callback), GetModuleHandleW(null()), 0);
+        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(callback), GetModuleHandleW(null()), 0);
         HOOK.set(hook);
         !hook.is_null()
     }
@@ -281,12 +300,12 @@ pub mod exclusive {
             let candidate = match msg {
                 WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
                     let k = &*(l as *const KBDLLHOOKSTRUCT);
-                    location(k.scanCode as usize, k.flags & LLKHF_EXTENDED != 0)
-                        .map(|vk| (vk, matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN)))
-                }
-                WM_XBUTTONDOWN | WM_XBUTTONUP => {
-                    let m = &*(l as *const MSLLHOOKSTRUCT);
-                    side_button(m.mouseData as usize).map(|vk| (vk, msg == WM_XBUTTONDOWN))
+                    if (0x70..=0x87).contains(&k.vkCode) {
+                        Some(k.vkCode as usize)
+                    } else {
+                        location(k.scanCode as usize, k.flags & LLKHF_EXTENDED != 0)
+                    }
+                    .map(|vk| (vk, matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN)))
                 }
                 _ => None,
             };
@@ -316,7 +335,7 @@ pub mod exclusive {
     #[test]
     fn exclusive_button_lifecycle() {
         use Action::*;
-        for key in [0x21, 0x22, 0x2d, 0x2e, 0x24, 0x23, 5, 6] {
+        for key in [0x21, 0x22, 0x2d, 0x2e, 0x24, 0x23, 0x70, 0x7b, 0x87] {
             let mut f = Filter {
                 key,
                 ..Default::default()
