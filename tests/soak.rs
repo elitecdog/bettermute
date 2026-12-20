@@ -111,6 +111,8 @@ fn tray_soak() {
         fs::create_dir(&dir).unwrap();
         let config = dir.join("BetterMute");
         fs::create_dir(&config).unwrap();
+        // The audio fixture must never request elevation or enroll a logon task.
+        fs::write(config.join("startup-mode.txt"), "standard").unwrap();
         let name = std::env::current_exe()
             .unwrap()
             .file_name()
@@ -192,6 +194,7 @@ fn tray_soak() {
         drop(v);
         drop(_playing);
         fs::remove_file(config.join("settings.txt")).unwrap();
+        fs::remove_file(config.join("startup-mode.txt")).unwrap();
         fs::remove_file(config.join("instance.lock")).unwrap();
         fs::remove_dir(config).unwrap();
         fs::remove_dir(dir).unwrap();

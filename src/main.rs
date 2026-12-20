@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod admin;
 mod apps;
 mod audio;
 mod games;
@@ -225,6 +226,9 @@ unsafe fn run() {
     let folder = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
         .join("BetterMute");
     let path = folder.join("settings.txt");
+    if !admin::prepare(&folder, startup) {
+        return;
+    }
     let _instance = match session_lock(&folder) {
         Ok(file) => file,
         Err(e) if e.raw_os_error() == Some(32) => {
@@ -368,6 +372,8 @@ unsafe fn run() {
     button(2, 24, 551, 224, 68, "Save settings");
     let toggle = button(3, 255, 551, 281, 68, "Toggle mute");
     button(15, 404, 619, 130, 26, "Exit Better Mute");
+    button(17, 24, 619, 210, 27, "Run as Administrator");
+    ui::admin(h, admin::preference(&folder).unwrap_or(false));
     ui::mode(h, except);
     let mut pending = key;
     let mut capture = false;
@@ -519,6 +525,19 @@ unsafe fn run() {
             catalog.update(&mut draft_keep, visible_keep);
         }
         match action {
+            17 => {
+                let enabled = !ui::admin_mode(h);
+                if admin::set(&folder, enabled) {
+                    ui::admin(h, enabled);
+                    label(status, if enabled {
+                        "Administrator startup saved. Restart BetterMute to apply."
+                    } else {
+                        "Standard startup saved. Restart BetterMute to apply."
+                    });
+                } else {
+                    label(status, "Startup unchanged. Check Windows approval and Task Scheduler.");
+                }
+            }
             15=>{
                 if MessageBoxW(h,wide("Are you sure you want to fully close BetterMute?\r\n\r\nYour mute keybind will no longer work until you reopen Better Mute.").as_ptr(),wide("Exit Better Mute").as_ptr(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES{
                     break;

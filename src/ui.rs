@@ -144,6 +144,13 @@ pub unsafe fn surface(h: HWND, dc: HDC) {
 pub unsafe fn automatic(h: HWND) -> bool {
     game_mode(h) && !except(h)
 }
+pub unsafe fn admin_mode(h: HWND) -> bool {
+    !GetPropW(h, wide("admin").as_ptr()).is_null()
+}
+pub unsafe fn admin(h: HWND, on: bool) {
+    SetPropW(h, wide("admin").as_ptr(), on as usize as HANDLE);
+    InvalidateRect(GetDlgItem(h, 17), null(), 0);
+}
 pub unsafe fn game_mode(h: HWND) -> bool {
     !GetPropW(h, wide("games").as_ptr()).is_null()
 }
@@ -250,6 +257,23 @@ pub unsafe fn draw(h: HWND, d: &DRAWITEMSTRUCT) {
     let active = (id == 11 && !except(h)) || (id == 13 && except(h));
     let base = if id == 1 || id == 14 { PANEL } else { BG };
     shape(dc, r, base, 0);
+    if id == 17 {
+        let y = if pressed { 6 } else { 4 };
+        let checked = admin_mode(h);
+        let color = if checked || focus || hover != 0 {
+            PEACH
+        } else {
+            SUB
+        };
+        shape(dc, rect(3, y, 18, 18), color, 5);
+        if checked {
+            text(dc, rect(3, y, 18, 18), "\u{e73e}", 14, 0, BG, true);
+        } else {
+            shape(dc, rect(5, y + 2, 14, 14), BG, 3);
+        }
+        text(dc, rect(29, y - 4, 180, 26), &s, 14, 600, color, false);
+        return;
+    }
     if id == 15 {
         if focus {
             shape(dc, r, PEACH, 12);

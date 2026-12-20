@@ -1,4 +1,12 @@
-To uninstall, exit Better Mute and remove Better Mute.lnk from shell:startup and shell:programs, then remove Better Mute.exe from %LOCALAPPDATA%\BetterMute. Keep settings.txt to retain preferences.
+# BetterMute on Windows
+
+## Administrator mode
+
+This build requests administrator access by default so dedicated shortcuts can work with elevated games. Approve the Windows prompt using your own administrator account. Declining the initial prompt saves standard mode. Elevation gives the entire app administrator rights, including its global input handling. Use standard mode if your games run normally.
+
+**Run as Administrator** is in the lower left. The checkbox saves independently from audio settings. Fully exit and reopen BetterMute to change the privilege level of the running process. Manual launches may prompt again. Signing in uses a per-user Task Scheduler logon task with the highest available privileges and a protected copy in `%ProgramFiles%\BetterMute-<user SID>`. The normal Startup shortcut remains as a fallback. Approve the new build when updating to refresh that copy.
+
+To disable elevated startup, uncheck the box before uninstalling or disabling the normal Startup shortcut. This removes the scheduled task. To uninstall, exit BetterMute, remove Better Mute.lnk from shell:startup and shell:programs, and remove Better Mute.exe from %LOCALAPPDATA%\BetterMute. An administrator can then remove this user's protected copy and source.txt from the folder above. Keep settings.txt to retain audio preferences.
 
 ## Development
 
