@@ -17,26 +17,29 @@ try {
     $launches = 0
     [IO.File]::WriteAllText($settings,'preserve')
     [IO.File]::WriteAllText($payload,'original')
-    $tag = '1.0.0'
+    $tag = '1.1.0'
+    $preference = Join-Path $folder 'startup-mode.txt'
+    [IO.File]::WriteAllText($preference,'standard')
     $digest = (Get-FileHash $payload).Hash
     Check ((Install-App) -like '*installed*')
     Check ($launches -eq 1)
     Check ((Install-App) -like '*up to date*')
     Check ($launches -eq 1)
     if (!$live) {
-        $tag = '1.1.0'
+        $tag = '1.2.0'
         [IO.File]::WriteAllText($payload,'upgrade')
         $digest = '0' * 64
         try { Install-App; throw 'Accepted invalid download' } catch { if ($_ -notlike '*SHA-256*') { throw } }
         Check ([IO.File]::ReadAllText($installed) -eq 'original')
         $digest = (Get-FileHash $payload).Hash
-        Check ((Install-App) -like '*1.1.0 installed*')
+        Check ((Install-App) -like '*1.2.0 installed*')
         Check ($launches -eq 2)
         Check ([IO.File]::ReadAllText($installed) -eq 'upgrade')
         $tag = '1.0.0'
         Check ((Install-App) -like '*newer*')
     }
     Check ([IO.File]::ReadAllText($settings) -eq 'preserve')
+    Check ([IO.File]::ReadAllText($preference) -eq 'standard')
     Check ($shell.CreateShortcut("$startup\Better Mute.lnk").Arguments -eq '--startup')
     Check ($shell.CreateShortcut("$programs\Better Mute.lnk").TargetPath -eq $installed)
     Write-Output 'Setup tests passed'

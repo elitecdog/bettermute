@@ -13,6 +13,7 @@ Whether you're in a loading screen, watching an unskippable cinematic, or simply
 - **Games Mute** — Automatically detect and mute games with a press of a button, without manually adding each one.
 - **Custom Keybinds** — Assign keyboard shortcuts or gaming mouse side buttons.
 - **Smart Audio Restoration** — Restore your previous mute states with a single press.
+- **Run as Administrator** — Match the privileges of elevated games so they can receive focus without interrupting your shortcut.
 - **Always Ready** — Launch silently with Windows and remember your preferences.
 - **Lightweight by Design** — Built in Rust for minimal memory consumption and background resource usage.
 
@@ -28,7 +29,7 @@ Run the installer with an internet connection. Run it again to check for updates
 
 [Release notes and checksums](https://github.com/elitecdog/bettermute-releases/releases/latest)
 
-![BetterMute running on Windows with Don't Mute Selected keeping only Discord audible](https://raw.githubusercontent.com/elitecdog/bettermute/main/assets/BetterMute-Discord.png)
+![BetterMute 1.2.0 with Run as Administrator checked and only Discord kept audible](https://raw.githubusercontent.com/elitecdog/bettermute/main/assets/BetterMute-1.2.0.png)
 
 ## Getting started
 
@@ -37,6 +38,8 @@ Run the installer with an internet connection. Run it again to check for updates
 3. Press your shortcut to mute. Press it again to restore audio.
 
 The first time you choose **Don't Mute Selected**, BetterMute selects Discord if it's open. Save your settings to remember both lists. Leaving this list empty mutes all eligible apps when you press the shortcut.
+
+**Administrator access is optional.** BetterMute requests it by default to support games running as administrator. Approve the Windows prompt with your own administrator account to enable elevated tray startup. Choose **No** on first launch to use standard mode. To switch later, toggle **Run as Administrator** at the bottom left, fully exit, and reopen BetterMute. The checkbox saves immediately.
 
 Closing the window keeps the shortcut active. Choose **Exit Better Mute** to quit completely.
 
