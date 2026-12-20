@@ -23,7 +23,7 @@ pub fn capture(vk: usize, l: isize) -> usize {
 }
 const MOUSE4: usize = 0x05;
 const MOUSE5: usize = 0x06;
-fn mouse(key: usize) -> bool {
+pub fn mouse(key: usize) -> bool {
     matches!(key & 255, MOUSE4 | MOUSE5)
 }
 pub fn side_button(w: usize) -> Option<usize> {
@@ -83,8 +83,14 @@ pub fn use_listener(key: usize) -> bool {
 }
 pub unsafe fn listen(h: HWND, key: usize) -> bool {
     if dedicated(key) {
-        return exclusive::install(h, key);
+        let hooked = exclusive::install(h, key);
+        // A game can prevent delivery to the desktop hook. Keep it for
+        // Back/Forward suppression, and listen for device events as well.
+        return (mouse(key) && raw_device(h, key)) || hooked;
     }
+    raw_device(h, key)
+}
+unsafe fn raw_device(h: HWND, key: usize) -> bool {
     let device = RAWINPUTDEVICE {
         usUsagePage: 1,
         usUsage: if mouse(key) { 2 } else { 6 },
@@ -100,8 +106,11 @@ pub unsafe fn listen(h: HWND, key: usize) -> bool {
 pub unsafe fn release(h: HWND, key: usize) {
     if dedicated(key) {
         exclusive::remove();
+        if mouse(key) {
+            raw_device(null_mut(), key);
+        }
     } else if use_listener(key) {
-        listen(null_mut(), key);
+        raw_device(null_mut(), key);
     } else {
         UnregisterHotKey(h, 1);
     }
@@ -239,8 +248,46 @@ pub mod exclusive {
         key: usize,
         held: Option<bool>,
         recording: bool,
+        last_hook: Option<u32>,
+        mouse_down: Option<(u32, bool)>,
     }
     impl Filter {
+        fn side_event(
+            &mut self,
+            vk: usize,
+            down: bool,
+            modified: bool,
+            time: u32,
+            hook: bool,
+        ) -> Action {
+            if vk != self.key {
+                return Action::Pass;
+            }
+            // Hook callbacks may run before older WM_INPUT packets are dequeued.
+            // Both timestamps use the Windows message clock, which wraps at 32 bits.
+            if hook {
+                self.last_hook = Some(time);
+            } else if self.last_hook.is_some_and(|last| {
+                let age = last.wrapping_sub(time);
+                age < 10_000 && (age != 0 || down)
+            }) {
+                return Action::Pass;
+            }
+            // Side buttons have no keyboard-style repeat. A fresh edge from
+            // the same stream recovers if focus changed before button-up.
+            if down {
+                if self.mouse_down.is_some_and(|(last, source)| {
+                    let elapsed = time.wrapping_sub(last);
+                    (source == hook && elapsed != 0) || (50..0x80000000).contains(&elapsed)
+                }) {
+                    self.held = None;
+                }
+                self.mouse_down = Some((time, hook));
+            } else {
+                self.mouse_down = None;
+            }
+            self.handle(vk, down, modified)
+        }
         fn handle(&mut self, vk: usize, down: bool, modified: bool) -> Action {
             if self.key != vk {
                 return Action::Pass;
@@ -274,6 +321,12 @@ pub mod exclusive {
         let mut filter = FILTER.get();
         filter.recording = value;
         FILTER.set(filter);
+    }
+    pub fn raw_side(vk: usize, down: bool, modified: bool, time: u32) -> bool {
+        let mut f = FILTER.get();
+        let action = f.side_event(vk, down, modified, time, false);
+        FILTER.set(f);
+        action == Action::Toggle
     }
     pub unsafe fn install(h: HWND, key: usize) -> bool {
         debug_assert!(dedicated(key));
@@ -326,7 +379,17 @@ pub mod exclusive {
                         && [16, 17, 18, 91, 92]
                             .iter()
                             .any(|k| GetAsyncKeyState(*k) < 0);
-                    let action = f.handle(vk, down, modified);
+                    let action = if mouse(vk) {
+                        f.side_event(
+                            vk,
+                            down,
+                            modified,
+                            (*(l as *const MSLLHOOKSTRUCT)).time,
+                            true,
+                        )
+                    } else {
+                        f.handle(vk, down, modified)
+                    };
                     FILTER.set(f);
                     match action {
                         Action::Toggle => {
@@ -340,6 +403,102 @@ pub mod exclusive {
             }
         }
         CallNextHookEx(null_mut(), code, w, l)
+    }
+    #[test]
+    fn captured_mouse_and_queued_duplicates_toggle_once() {
+        use Action::*;
+        for key in [MOUSE4, MOUSE5] {
+            let mut f = Filter {
+                key,
+                ..Default::default()
+            };
+            assert_eq!(f.side_event(key, true, false, 10, true), Toggle);
+            assert_eq!(f.side_event(key, false, false, 20, true), Consume);
+            assert_eq!(f.side_event(key, true, false, 10, false), Pass);
+            assert_eq!(f.side_event(key, false, false, 20, false), Pass);
+            assert_eq!(f.side_event(key, true, false, 21, false), Toggle);
+            assert_eq!(f.side_event(key, true, false, 22, true), Consume);
+            assert_eq!(f.side_event(key, false, false, 23, false), Consume);
+            assert_eq!(f.side_event(key, true, false, 24, false), Toggle);
+            f.side_event(key, false, false, 25, false);
+            f.recording = true;
+            assert_eq!(f.side_event(key, true, false, 26, false), Pass);
+        }
+    }
+    #[test]
+    fn registered_background_mouse_survives_hook_loss() {
+        unsafe {
+            let window = || {
+                CreateWindowExW(
+                    0,
+                    wide("STATIC").as_ptr(),
+                    null(),
+                    WS_POPUP,
+                    0,
+                    0,
+                    10,
+                    10,
+                    null_mut(),
+                    null_mut(),
+                    GetModuleHandleW(null()),
+                    null(),
+                )
+            };
+            let sink = window();
+            let game = window();
+            assert!(!sink.is_null() && !game.is_null());
+            SetCapture(game);
+            assert_eq!(GetCapture(), game);
+            assert!(listen(sink, MOUSE5));
+            let mut devices: [RAWINPUTDEVICE; 8] = zeroed();
+            let mut count = devices.len() as u32;
+            assert_ne!(
+                GetRegisteredRawInputDevices(
+                    devices.as_mut_ptr(),
+                    &mut count,
+                    size_of::<RAWINPUTDEVICE>() as u32
+                ),
+                u32::MAX
+            );
+            assert!(devices.iter().any(|d| d.hwndTarget == sink
+                && d.usUsage == 2
+                && d.dwFlags & RIDEV_INPUTSINK != 0));
+            assert_ne!(UnhookWindowsHookEx(HOOK.replace(null_mut())), 0);
+            // Feed synthetic device flags without sending clicks to the user's foreground app.
+            for (time, flags, expected) in [
+                (1, 0x100, true),
+                (2, 0x200, false),
+                (3, 0x100, true),
+                (4, 0x200, false),
+            ] {
+                let (vk, down) = mouse_event(flags, MOUSE5).unwrap();
+                assert_eq!(raw_side(vk, down, false, time), expected);
+            }
+            release(sink, MOUSE5);
+            ReleaseCapture();
+            DestroyWindow(game);
+            DestroyWindow(sink);
+        }
+    }
+    #[test]
+    fn lost_release_and_wrapping_clock_do_not_stick() {
+        let mut f = Filter {
+            key: MOUSE5,
+            ..Default::default()
+        };
+        assert_eq!(
+            f.side_event(MOUSE5, true, false, u32::MAX - 8, true),
+            Action::Toggle
+        );
+        assert_eq!(
+            f.side_event(MOUSE5, false, false, u32::MAX - 2, true),
+            Action::Consume
+        );
+        assert_eq!(f.side_event(MOUSE5, true, false, 2, false), Action::Toggle);
+        assert_eq!(
+            f.side_event(MOUSE5, true, false, 120, false),
+            Action::Toggle
+        );
     }
     #[test]
     fn exclusive_side_button_only_consumes_its_own_press_and_release() {

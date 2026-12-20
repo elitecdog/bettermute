@@ -438,7 +438,11 @@ unsafe fn run() {
                     | if GetAsyncKeyState(17) < 0 { 512 } else { 0 }
                     | if GetAsyncKeyState(18) < 0 { 1024 } else { 0 };
                 let win = GetAsyncKeyState(91) < 0 || GetAsyncKeyState(92) < 0;
-                physical_press = press.trigger(key, vk, down, mods, capture || win);
+                physical_press = if keys::mouse(key) && key & 0x700 == 0 {
+                    keys::exclusive::raw_side(vk, down, mods != 0 || win || capture, msg.time)
+                } else {
+                    press.trigger(key, vk, down, mods, capture || win)
+                };
             }
             DispatchMessageW(&msg);
             if !physical_press {
