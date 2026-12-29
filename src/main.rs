@@ -24,6 +24,14 @@ unsafe fn label(h: HWND, s: &str) {
     SetWindowTextW(h, wide(s).as_ptr());
     InvalidateRect(h, null(), 0);
 }
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
+thread_local! {
+    static SHUTDOWN_AUDIO: RefCell<Weak<RefCell<audio::Changes>>> = const { RefCell::new(Weak::new()) };
+}
+const RECOVER: usize = 102;
 const TRAY_RETRY: usize = 101;
 fn taskbar_created() -> u32 {
     static ID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
@@ -43,6 +51,22 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         id if id != 0 && id == taskbar_created() => {
             PostMessageW(h, WM_TIMER, TRAY_RETRY, 0);
             0
+        }
+        WM_QUERYENDSESSION | WM_ENDSESSION => {
+            if m == WM_QUERYENDSESSION || w != 0 {
+                SHUTDOWN_AUDIO.with(|slot| {
+                    if let Some(state) = slot.borrow().upgrade() {
+                        if let Ok(mut changes) = state.try_borrow_mut() {
+                            if changes.count() > 0 {
+                                changes.restore();
+                            }
+                        }
+                    }
+                });
+            } else {
+                PostMessageW(h, WM_APP + 2, 0, 0);
+            }
+            1
         }
         WM_PRINTCLIENT => {
             ui::surface(h, w as HDC);
@@ -385,7 +409,22 @@ unsafe fn run() {
             "Shortcut unavailable. Choose another combination and save.",
         )
     }
-    let mut changes = audio::Changes::default();
+    let Ok(state) = audio::Changes::new(&folder) else {
+        MessageBoxW(
+            h,
+            wide("Cannot read BetterMute audio recovery settings.").as_ptr(),
+            wide("Better Mute").as_ptr(),
+            MB_ICONERROR,
+        );
+        return;
+    };
+    let changes = Rc::new(RefCell::new(state));
+    SHUTDOWN_AUDIO.with(|slot| *slot.borrow_mut() = Rc::downgrade(&changes));
+    changes.borrow_mut().recover();
+    let mut retry_ms = 2000;
+    if changes.borrow().needs_recovery() {
+        SetTimer(h, RECOVER, retry_ms, None);
+    }
     // No window or game discovery until the settings UI opens.
     let mut catalog = apps::Catalog::default();
     let selected = |apps: &Vec<String>| {
@@ -435,6 +474,22 @@ unsafe fn run() {
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
         if msg.message == WM_TIMER && msg.hwnd == h && msg.wParam == TRAY_RETRY {
             ensure_tray(h, &tray);
+            continue;
+        }
+        if msg.message == WM_TIMER && msg.hwnd == h && msg.wParam == RECOVER {
+            KillTimer(h, RECOVER);
+            changes.borrow_mut().recover();
+            retry_ms = (retry_ms * 2).min(60000);
+            if changes.borrow().needs_recovery() {
+                SetTimer(h, RECOVER, retry_ms, None);
+            }
+            continue;
+        }
+        if msg.message == WM_APP + 2 && msg.hwnd == h {
+            if changes.borrow().count() == 0 {
+                label(toggle, "Toggle mute");
+                label(status, "Shutdown cancelled. Mute is off.");
+            }
             continue;
         }
         let mut physical_press = false;
@@ -597,7 +652,7 @@ unsafe fn run() {
                 }
             }
             2 => {
-                if changes.count() > 0 {
+                if changes.borrow().count() > 0 {
                     label(status, "Restore audio before changing settings.");
                     continue;
                 }
@@ -656,13 +711,16 @@ unsafe fn run() {
                     label(status, "Settings active for this run only. Could not save.")
                 }
             }
-            3 if changes.count() > 0 => {
-                let lost = changes.restore();
+            3 if changes.borrow().count() > 0 => {
+                let lost = changes.borrow_mut().restore();
+                if changes.borrow().needs_recovery() {
+                    SetTimer(h, RECOVER, 2000, None);
+                }
                 label(
                     status,
-                    if changes.count() == 0 && lost > 0 {
+                    if changes.borrow().count() == 0 && lost > 0 {
                         "Audio device disconnected. Check the Windows mixer."
-                    } else if changes.count() == 0 {
+                    } else if changes.borrow().count() == 0 {
                         "Audio restored."
                     } else {
                         "Some sessions failed to restore. Toggle to retry."
@@ -686,16 +744,17 @@ unsafe fn run() {
                     );
                     continue;
                 }
-                match changes.apply(&names, except, games, &keep) {
-                    Ok((0, 0)) if changes.count() == 0 => {
+                let result = changes.borrow_mut().apply(&names, except, games, &keep);
+                match result {
+                    Ok((0, 0)) if changes.borrow().count() == 0 => {
                         label(status, "No matching playback sessions. Start audio and try again.")
                     }
-                    Ok((0, _)) if changes.count() == 0 => {
+                    Ok((0, _)) if changes.borrow().count() == 0 => {
                         label(status, "Matching apps are already muted in Windows.")
                     }
                     Ok((n, _)) => label(
                         status,
-                        &format!("Muted {} sessions. {} failed.", changes.count(), n),
+                        &format!("Muted {} sessions. {} failed.", changes.borrow().count(), n),
                     ),
                     Err(_) => label(status, "Unable to access Windows audio."),
                 }
@@ -710,7 +769,7 @@ unsafe fn run() {
         if action == 3 {
             label(
                 toggle,
-                if changes.count() > 0 {
+                if changes.borrow().count() > 0 {
                     "Restore audio"
                 } else {
                     "Toggle mute"

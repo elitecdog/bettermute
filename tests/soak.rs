@@ -188,6 +188,33 @@ fn tray_soak() {
         println!("{} toggles in {:?}", 2 * rounds, t.elapsed());
         assert_eq!(v.GetMasterVolume().unwrap(), level);
         toggle(true);
+        let record = config.join("audio-recovery.txt");
+        assert!(record.exists());
+        assert_eq!(SendMessageW(h, WM_QUERYENDSESSION, 0, 0), 1);
+        assert!(!v.GetMute().unwrap().as_bool());
+        assert!(!record.exists());
+        SendMessageW(h, WM_ENDSESSION, 0, 0); // cancelled shutdown
+        toggle(true);
+        // A forced exit skips both WM_ENDSESSION and Rust destructors.
+        app.0.kill().unwrap();
+        app.0.wait().unwrap();
+        assert!(record.exists());
+        assert!(v.GetMute().unwrap().as_bool());
+        let mut app = Instance(
+            Command::new(env!("CARGO_BIN_EXE_better-mute"))
+                .arg("--startup")
+                .env("LOCALAPPDATA", &dir)
+                .spawn()
+                .unwrap(),
+        );
+        let mut state = (app.0.id(), std::ptr::null_mut::<std::ffi::c_void>());
+        wait(|| {
+            EnumWindows(Some(find), &mut state as *mut _ as LPARAM);
+            !state.1.is_null() && !record.exists() && !v.GetMute().unwrap().as_bool()
+        });
+        let h = state.1;
+        PostMessageW(h, WM_HOTKEY, 1, 0);
+        wait(|| v.GetMute().unwrap().as_bool());
         PostMessageW(h, WM_QUIT, 0, 0);
         wait(|| app.0.try_wait().unwrap().is_some());
         assert!(!v.GetMute().unwrap().as_bool(), "exit did not restore");

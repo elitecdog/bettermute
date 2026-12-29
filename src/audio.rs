@@ -1,3 +1,4 @@
+use std::{collections::BTreeSet, fs, io::Write, path::PathBuf};
 use windows::{
     core::{Interface, Result},
     Win32::{Media::Audio::*, System::Com::*},
@@ -89,11 +90,101 @@ fn retry_restore(code: windows::core::HRESULT) -> bool {
     )
 }
 
-#[derive(Default)]
-pub struct Changes(Vec<Volume>);
+// Unlike a PID or session instance ID, this identifies the persisted mixer
+// session across restarts and distinguishes different output devices.
+unsafe fn identifier(v: &Volume) -> Option<String> {
+    let p = v
+        .cast::<IAudioSessionControl2>()
+        .ok()?
+        .GetSessionIdentifier()
+        .ok()?;
+    let id = p.to_string().ok();
+    CoTaskMemFree(Some(p.0.cast()));
+    id.filter(|s| !s.is_empty() && !s.contains(['\r', '\n']))
+}
+
+struct Journal {
+    path: PathBuf,
+    pending: BTreeSet<String>,
+}
+
+impl Journal {
+    fn load(path: PathBuf) -> std::io::Result<Self> {
+        let pending = match fs::read_to_string(&path) {
+            Ok(text) => text.lines().map(String::from).collect(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeSet::new(),
+            Err(e) => return Err(e),
+        };
+        Ok(Self { path, pending })
+    }
+    fn save(&self) -> std::io::Result<()> {
+        if self.pending.is_empty() {
+            return match fs::remove_file(&self.path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            };
+        }
+        let temp = self.path.with_extension("tmp");
+        // A crash can leave a partial temp file. Never truncate an existing link.
+        let _ = fs::remove_file(&temp);
+        let mut file = fs::File::create_new(&temp)?;
+        for id in &self.pending {
+            writeln!(file, "{id}")?;
+        }
+        file.sync_all()?;
+        drop(file);
+        fs::rename(temp, &self.path)
+    }
+}
+
+pub struct Changes {
+    active: Vec<(String, Volume)>,
+    journal: Journal,
+}
 impl Changes {
+    pub fn new(folder: &std::path::Path) -> std::io::Result<Self> {
+        Ok(Self {
+            active: vec![],
+            journal: Journal::load(folder.join("audio-recovery.txt"))?,
+        })
+    }
     pub fn count(&self) -> usize {
-        self.0.len()
+        self.active.len()
+    }
+    pub fn needs_recovery(&self) -> bool {
+        self.active.is_empty() && !self.journal.pending.is_empty()
+    }
+    pub unsafe fn recover(&mut self) {
+        if !self.needs_recovery() {
+            return;
+        }
+        let Ok(rows) = sessions(false) else { return };
+        let before = self.journal.pending.len();
+        let mut restored = BTreeSet::new();
+        let mut failed = BTreeSet::new();
+        for (_, v, _) in rows {
+            let Some(id) = identifier(&v) else { continue };
+            if !self.journal.pending.contains(&id) {
+                continue;
+            }
+            match v.GetMute() {
+                Ok(m) if !m.as_bool() => {
+                    restored.insert(id);
+                }
+                Ok(_) if v.SetMute(false, std::ptr::null()).is_ok() => {
+                    restored.insert(id);
+                }
+                _ => {
+                    failed.insert(id);
+                }
+            }
+        }
+        for id in restored.difference(&failed) {
+            self.journal.pending.remove(id);
+        }
+        if before != self.journal.pending.len() {
+            let _ = self.journal.save();
+        }
     }
     pub unsafe fn apply(
         &mut self,
@@ -102,37 +193,82 @@ impl Changes {
         games: bool,
         keep: &[String],
     ) -> Result<(usize, usize)> {
+        self.recover();
         let mut already_muted = 0;
         let mut failed = 0;
+        let mut candidates = vec![];
         for (name, v, game) in sessions(games && !except)? {
             if !should_mute(&name, names, except, game, if games { keep } else { &[] }) {
                 continue;
             }
             match v.GetMute() {
                 Ok(m) if m.as_bool() => already_muted += 1,
-                Ok(_) if v.SetMute(true, std::ptr::null()).is_ok() => self.0.push(v),
-                _ => failed += 1,
+                Ok(_) => {
+                    if let Some(id) = identifier(&v) {
+                        candidates.push((id, v))
+                    } else {
+                        failed += 1
+                    }
+                }
+                Err(_) => failed += 1,
             }
+        }
+        if candidates.is_empty() {
+            return Ok((failed, already_muted));
+        }
+        // Commit the recovery set before the first mixer change.
+        let previous = self.journal.pending.clone();
+        self.journal
+            .pending
+            .extend(candidates.iter().map(|(id, _)| id.clone()));
+        if let Err(e) = self.journal.save() {
+            self.journal.pending = previous;
+            return Err(e.into());
+        }
+        self.journal.pending = previous;
+        for (id, v) in candidates {
+            if v.SetMute(true, std::ptr::null()).is_ok() {
+                self.journal.pending.insert(id.clone());
+                self.active.push((id, v));
+            } else {
+                failed += 1
+            }
+        }
+        if failed > 0 {
+            let _ = self.journal.save();
         }
         Ok((failed, already_muted))
     }
     pub unsafe fn restore(&mut self) -> usize {
         let mut lost = 0;
-        self.0.retain(|v| match v.SetMute(false, std::ptr::null()) {
-            Ok(()) => false,
-            Err(e) if retry_restore(e.code()) => true,
-            Err(_) => {
-                lost += 1;
-                false
-            }
-        });
+        let mut unresolved = BTreeSet::new();
+        self.active
+            .retain(|(id, v)| match v.SetMute(false, std::ptr::null()) {
+                Ok(()) => {
+                    self.journal.pending.remove(id);
+                    false
+                }
+                Err(e) => {
+                    unresolved.insert(id.clone());
+                    if retry_restore(e.code()) {
+                        true
+                    } else {
+                        lost += 1;
+                        false
+                    }
+                }
+            });
+        self.journal.pending.extend(unresolved);
+        let _ = self.journal.save();
         lost
     }
 }
 impl Drop for Changes {
     fn drop(&mut self) {
-        unsafe {
-            self.restore();
+        if !self.active.is_empty() {
+            unsafe {
+                self.restore();
+            }
         }
     }
 }
