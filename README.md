@@ -6,13 +6,15 @@ BetterMute is a lightweight Windows application that gives you instant control o
 
 Whether you're in a loading screen, watching an unskippable cinematic, or simply trying to hear your friends over the action, BetterMute puts you one keystroke away from a quieter desktop.
 
+[Version 1.2.1](https://github.com/elitecdog/bettermute-releases/releases/tag/v1.2.1) fixes audio staying muted after restarting Windows. If an older version left apps muted, unmute them once in Windows Volume Mixer.
+
 ## Features
 
 - **Mute Selected** — Choose exactly which applications to silence.
 - **Don't Mute Selected** — Keep any number of selected apps audible and mute everything else.
 - **Games Mute** — Automatically detect and mute games with a press of a button, without manually adding each one.
 - **Custom Keybinds** — Assign keyboard shortcuts or gaming mouse side buttons.
-- **Smart Audio Restoration** — Restore your previous mute states with a single press.
+- **Smart Audio Restoration** — Restore audio with one press. BetterMute also restores audio at shutdown and recovers interrupted mutes when playback sessions return after a crash.
 - **Run as Administrator** — Match the privileges of elevated games so they can receive focus without interrupting your shortcut.
 - **Always Ready** — Launch silently with Windows and remember your preferences.
 - **Lightweight by Design** — Built in Rust for minimal memory consumption and background resource usage.

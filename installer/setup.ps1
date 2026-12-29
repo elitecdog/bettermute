@@ -66,7 +66,7 @@ function Install-App {
     [IO.File]::WriteAllText($record, $version.ToString())
     if (!$replace -and $current -eq $version) { return "BetterMute $version is already up to date." }
     Start-Process -FilePath $exe -WorkingDirectory $folder
-    return "BetterMute $version installed. It starts in the tray at sign-in. Administrator mode is optional. If Windows asks for approval, choose No to run normally."
+    return "BetterMute $version installed. It starts in the tray at sign-in. If an older version left apps muted, unmute them once in Windows Volume Mixer. Approve the Windows prompt to update administrator startup, or choose No for standard mode."
 }
 
 # Desktop entry point
